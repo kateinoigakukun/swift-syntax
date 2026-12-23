@@ -8,8 +8,10 @@
 
 add_swift_syntax_library(SwiftBasicFormat
   BasicFormat.swift
+  FormattedText.swift
   Indenter.swift
   InferIndentation.swift
+  LayoutSlots.swift
   Syntax+Extensions.swift
   SyntaxProtocol+Formatted.swift
   Trivia+FormatExtensions.swift

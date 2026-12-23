@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftBasicFormat
+@_spi(MacroExpansion) internal import SwiftBasicFormat
 import SwiftDiagnostics
 import SwiftIfConfig
 public import SwiftSyntax
@@ -544,8 +544,7 @@ fileprivate extension SyntaxProtocol {
   func formattedExpansion(_ mode: FormatMode, indentationWidth: Trivia?) -> String {
     switch mode {
     case .auto:
-      return self.formatted(using: BasicFormat(indentationWidth: indentationWidth))
-        .trimmedDescription(matching: \.isWhitespace)
+      return self.formattedTrimmedDescription(using: BasicFormat(indentationWidth: indentationWidth))
     case .disabled:
       return Syntax(self).description
     #if RESILIENT_LIBRARIES
