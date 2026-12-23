@@ -255,6 +255,11 @@ extension String {
       return true
     }
 
+    // Printable ASCII needs no escaping, and is the common case.
+    if self.utf8.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) {
+      return self
+    }
+
     // Work at the Unicode scalar level so that "\r\n" isn't combined.
     var result = String.UnicodeScalarView()
     var input = self.unicodeScalars[...]
@@ -302,6 +307,30 @@ extension StringLiteralExprSyntax {
     var consecutivePounds = 0
     var maxPounds = 0
     var requiresEscaping = false
+
+    // In ASCII, each character is a byte, except for "\r\n", which is neither
+    // a quote, a backslash nor a pound either way. So bytes can be scanned
+    // rather than characters, which is much faster.
+    if content.utf8.allSatisfy({ $0 < 0x80 }) {
+      for byte in content.utf8 {
+        switch (countingPounds, byte) {
+        case (false, UInt8(ascii: "\"")), (false, UInt8(ascii: "\\")):
+          countingPounds = true
+          requiresEscaping = true
+        case (false, _):
+          continue
+        case (true, UInt8(ascii: "#")):
+          consecutivePounds += 1
+          maxPounds = max(maxPounds, consecutivePounds)
+        case (true, UInt8(ascii: "\"")), (true, UInt8(ascii: "\\")):
+          continue
+        case (true, _):
+          countingPounds = false
+          consecutivePounds = 0
+        }
+      }
+      return (requiresEscaping, poundCount: maxPounds)
+    }
 
     for c in content {
       switch (countingPounds, c) {
@@ -364,6 +393,18 @@ extension StringLiteralExprSyntax {
       closingQuote: closingQuote,
       closingPounds: closingPounds
     )
+  }
+
+  /// The source text of `StringLiteralExprSyntax(content: content)`, formed
+  /// without building the node.
+  ///
+  /// The node has no trivia and formatting it doesn't change it, so this is
+  /// also its text after `BasicFormat`.
+  static func text(content: String) -> String {
+    let (requiresEscaping, poundCount) = Self.requiresEscaping(content)
+    let pounds = requiresEscaping ? String(repeating: "#", count: poundCount + 1) : ""
+    let escapedContent = content.escapingForStringLiteral(usingDelimiter: pounds, isMultiline: false)
+    return pounds + "\"" + escapedContent + "\"" + pounds
   }
 }
 
