@@ -34,6 +34,10 @@ private let write = _write(_:_:_:)
 public struct StandardIOMessageConnection: MessageConnection {
   private let inputFileDescriptor: CInt
   private let outputFileDescriptor: CInt
+  /// Bytes read from `inputFileDescriptor` but not consumed yet. Reading as
+  /// much as is available lets one `read` call usually receive a whole
+  /// message, header included.
+  private let inputBuffer = InputBuffer()
 
   public init(inputFileDescriptor: CInt, outputFileDescriptor: CInt) {
     self.inputFileDescriptor = inputFileDescriptor
@@ -108,17 +112,18 @@ public struct StandardIOMessageConnection: MessageConnection {
     }
   }
 
-  /// Fill the buffer from the file descriptor. Throws an error on failure.
-  /// If the file descriptor reached the end-of-file before filling up the entire
-  /// buffer, throws IOError.readReachedEndOfInput
-  private func _read(into buffer: UnsafeMutableRawBufferPointer) throws {
-    guard var ptr = buffer.baseAddress else { return }
-    let endPtr = ptr.advanced(by: buffer.count)
-    while ptr != endPtr {
-      switch read(inputFileDescriptor, ptr, numericCast(endPtr - ptr)) {
+  /// Read from the file descriptor until `inputBuffer` holds at least `count`
+  /// unconsumed bytes. Throws an error on failure. If the file descriptor
+  /// reached the end-of-file before that, throws IOError.readReachedEndOfInput
+  private func _fillInputBuffer(count: Int) throws {
+    let buffer = inputBuffer
+    buffer.reserve(count)
+    while buffer.available < count {
+      let free = buffer.freeSpace
+      switch read(inputFileDescriptor, free.baseAddress!, numericCast(free.count)) {
       case -1: throw IOError.systemError(function: "read(_:_:_:)", errno: swift_syntax_errno)
       case 0: throw IOError.readReachedEndOfInput
-      case let n: ptr += Int(n)
+      case let n: buffer.end += Int(n)
       }
     }
   }
@@ -127,24 +132,30 @@ public struct StandardIOMessageConnection: MessageConnection {
     // Encode the message as JSON.
     let payload = try JSON.encode(message)
 
-    // Write the header (a 64-bit length field in little endian byte order).
+    // Write the header (a 64-bit length field in little endian byte order)
+    // and the JSON payload with a single write.
     let count = payload.count
-    var header = UInt64(count).littleEndian
-    try withUnsafeBytes(of: &header) { try _write(contentsOf: $0) }
-
-    // Write the JSON payload.
-    try payload.withUnsafeBytes { try _write(contentsOf: $0) }
+    let headerSize = MemoryLayout<UInt64>.size
+    try withUnsafeTemporaryAllocation(byteCount: headerSize + count, alignment: 1) { frame in
+      frame.storeBytes(of: UInt64(count).littleEndian, toByteOffset: 0, as: UInt64.self)
+      payload.withUnsafeBytes { payload in
+        UnsafeMutableRawBufferPointer(rebasing: frame[headerSize...]).copyMemory(from: payload)
+      }
+      try _write(contentsOf: UnsafeRawBufferPointer(frame))
+    }
   }
 
   public func waitForNextMessage<RX: Decodable>(_ type: RX.Type) throws -> RX? {
     // Read the header (a 64-bit length field in little endian byte order).
-    var header: UInt64 = 0
+    let headerSize = MemoryLayout<UInt64>.size
     do {
-      try withUnsafeMutableBytes(of: &header) { try _read(into: $0) }
+      try _fillInputBuffer(count: headerSize)
     } catch IOError.readReachedEndOfInput {
       // Connection closed.
       return nil
     }
+    let header = UnsafeRawPointer(inputBuffer.unconsumed.baseAddress!).loadUnaligned(as: UInt64.self)
+    inputBuffer.consume(headerSize)
 
     // Read the JSON payload.
     let count = Int(UInt64(littleEndian: header))
@@ -152,12 +163,69 @@ public struct StandardIOMessageConnection: MessageConnection {
     if count == 0 {
       return nil
     }
-    let data = UnsafeMutableRawBufferPointer.allocate(byteCount: count, alignment: 1)
-    defer { data.deallocate() }
-    try _read(into: data)
+    try _fillInputBuffer(count: count)
+    let data = UnsafeRawBufferPointer(rebasing: inputBuffer.unconsumed[..<count])
+    defer { inputBuffer.consume(count) }
 
     // Decode and return the message.
-    return try JSON.decode(type, from: UnsafeBufferPointer(data.bindMemory(to: UInt8.self)))
+    return try JSON.decode(type, from: data.bindMemory(to: UInt8.self))
+  }
+}
+
+/// A growable buffer of bytes read from a file descriptor.
+private final class InputBuffer {
+  private var storage: UnsafeMutableRawBufferPointer
+  /// The offset of the first unconsumed byte.
+  private var start: Int = 0
+  /// The offset after the last byte read.
+  var end: Int = 0
+
+  init() {
+    storage = .allocate(byteCount: 64 * 1024, alignment: 8)
+  }
+
+  deinit {
+    storage.deallocate()
+  }
+
+  var available: Int { end - start }
+
+  var unconsumed: UnsafeMutableRawBufferPointer {
+    UnsafeMutableRawBufferPointer(rebasing: storage[start..<end])
+  }
+
+  var freeSpace: UnsafeMutableRawBufferPointer {
+    UnsafeMutableRawBufferPointer(rebasing: storage[end...])
+  }
+
+  func consume(_ count: Int) {
+    start += count
+    if start == end {
+      start = 0
+      end = 0
+    }
+  }
+
+  /// Make room after `end` so that `count` unconsumed bytes fit in `storage`.
+  func reserve(_ count: Int) {
+    guard storage.count - start < count else {
+      return
+    }
+    let available = self.available
+    if storage.count < count {
+      let newStorage = UnsafeMutableRawBufferPointer.allocate(
+        byteCount: max(count, storage.count * 2),
+        alignment: 8
+      )
+      newStorage.copyMemory(from: UnsafeRawBufferPointer(unconsumed))
+      storage.deallocate()
+      storage = newStorage
+    } else {
+      // Move the unconsumed bytes to the front.
+      storage.baseAddress!.copyMemory(from: storage.baseAddress! + start, byteCount: available)
+    }
+    start = 0
+    end = available
   }
 }
 
