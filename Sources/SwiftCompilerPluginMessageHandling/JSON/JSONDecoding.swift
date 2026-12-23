@@ -10,6 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+internal import SwiftIfConfig
+
 #if RESILIENT_LIBRARIES
 @_implementationOnly private import _SwiftSyntaxCShims
 #else
@@ -30,6 +32,16 @@ func decodeFromJSON<T: Decodable>(json: UnsafeBufferPointer<UInt8>) throws -> T 
     )
   }
   return try map.withValue { value in
+    // Macro expansion requests and build configurations are decoded directly
+    // from the JSON map, without the overhead of the generic `Decodable`
+    // machinery. Anything unexpected is left to `Decodable`, which also
+    // reports errors.
+    if T.self == HostToPluginMessage.self, let message = HostToPluginMessage(fastJSON: value) {
+      return message as! T
+    }
+    if T.self == StaticBuildConfiguration.self, let configuration = StaticBuildConfiguration(fastJSON: value) {
+      return configuration as! T
+    }
     let decoder = JSONDecoding(value: value, codingPathNode: .root)
     return try T.init(from: decoder)
   }
@@ -633,6 +645,25 @@ private enum _JSONStringParser {
           break
         }
 
+        // Decode the common single-character escape sequences, e.g. quotes in
+        // the build configuration and newlines in source code, without a call.
+        if cursor.distance(to: end) >= 2 {
+          let decodedByte: UInt8?
+          switch cursor[1] {
+          case UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "/"): decodedByte = cursor[1]
+          case UInt8(ascii: "n"): decodedByte = 0x0A
+          case UInt8(ascii: "t"): decodedByte = 0x09
+          case UInt8(ascii: "r"): decodedByte = 0x0D
+          default: decodedByte = nil
+          }
+          if let decodedByte {
+            dest.initialize(to: decodedByte)
+            dest += 1
+            cursor += 2
+            continue
+          }
+        }
+
         guard let count = decodeEscapeSequence(cursor: &cursor, end: end, into: dest) else { return 0 }
         dest += count
       }
@@ -902,6 +933,11 @@ extension JSONMapValue {
   func equals(to str: String) -> Bool {
     if self.is(.asciiSimpleString) {
       let lhs = valueBuffer()
+      // Most keys differ in length; `utf8.count` doesn't need to look at the
+      // bytes of a native string.
+      if lhs.count != str.utf8.count {
+        return false
+      }
       var str = str
       return str.withUTF8 { rhs in
         if lhs.count != rhs.count {
@@ -1626,5 +1662,249 @@ private struct UTF8Pattern {
   @inline(__always)
   func matches(_ value: some FixedWidthInteger) -> Bool {
     UInt64(truncatingIfNeeded: value) & mask == bits
+  }
+}
+
+// MARK: Fast decoding of macro expansion requests
+
+/// Decodes the same values as the synthesized `Decodable` conformances, but
+/// returns `nil` instead of throwing, for anything it doesn't handle.
+private extension JSONMapValue.JSONObject {
+  func string(_ key: String) -> String? {
+    find(key)?.asString()
+  }
+
+  func int(_ key: String) -> Int? {
+    guard let value = find(key), value.is(.number) else {
+      return nil
+    }
+    return value.asInteger(Int.self)
+  }
+
+  /// `.some(nil)` if the key is missing or `null`, `nil` if the value is invalid.
+  func optional<T>(_ key: String, _ decode: (JSONMapValue) -> T?) -> T?? {
+    guard let value = find(key), !value.isNull else {
+      return .some(nil)
+    }
+    guard let decoded = decode(value) else {
+      return nil
+    }
+    return .some(decoded)
+  }
+}
+
+private extension PluginMessage.MacroReference {
+  init?(fastJSON value: JSONMapValue) {
+    guard let object = value.asObject(),
+      let moduleName = object.string("moduleName"),
+      let typeName = object.string("typeName"),
+      let name = object.string("name")
+    else {
+      return nil
+    }
+    self.init(moduleName: moduleName, typeName: typeName, name: name)
+  }
+}
+
+private extension PluginMessage.SourceLocation {
+  init?(fastJSON value: JSONMapValue) {
+    guard let object = value.asObject(),
+      let fileID = object.string("fileID"),
+      let fileName = object.string("fileName"),
+      let offset = object.int("offset"),
+      let line = object.int("line"),
+      let column = object.int("column")
+    else {
+      return nil
+    }
+    self.init(fileID: fileID, fileName: fileName, offset: offset, line: line, column: column)
+  }
+}
+
+private extension PluginMessage.Syntax {
+  init?(fastJSON value: JSONMapValue) {
+    guard let object = value.asObject(),
+      let kind = object.string("kind").flatMap(Kind.init(rawValue:)),
+      let source = object.string("source"),
+      let location = object.find("location").flatMap(PluginMessage.SourceLocation.init(fastJSON:))
+    else {
+      return nil
+    }
+    self.init(kind: kind, source: source, location: location)
+  }
+
+  static func array(fastJSON value: JSONMapValue) -> [PluginMessage.Syntax]? {
+    guard let array = value.asArray() else {
+      return nil
+    }
+    var result: [PluginMessage.Syntax] = []
+    for element in array {
+      guard let syntax = PluginMessage.Syntax(fastJSON: element) else {
+        return nil
+      }
+      result.append(syntax)
+    }
+    return result
+  }
+}
+
+private extension HostToPluginMessage {
+  init?(fastJSON value: JSONMapValue) {
+    guard let object = value.asObject() else {
+      return nil
+    }
+    // The message must have exactly one key, the name of the case.
+    var iterator = object.makeIterator()
+    guard let (key, payloadValue) = iterator.next(), iterator.next() == nil,
+      let payload = payloadValue.asObject()
+    else {
+      return nil
+    }
+    if key.equals(to: "expandAttachedMacro") {
+      guard let macro = payload.find("macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+        let macroRole = payload.string("macroRole").flatMap(PluginMessage.MacroRole.init(rawValue:)),
+        let discriminator = payload.string("discriminator"),
+        let attributeSyntax = payload.find("attributeSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let declSyntax = payload.find("declSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let parentDeclSyntax = payload.optional("parentDeclSyntax", PluginMessage.Syntax.init(fastJSON:)),
+        let extendedTypeSyntax = payload.optional("extendedTypeSyntax", PluginMessage.Syntax.init(fastJSON:)),
+        let conformanceListSyntax = payload.optional("conformanceListSyntax", PluginMessage.Syntax.init(fastJSON:)),
+        let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
+        let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
+      else {
+        return nil
+      }
+      self = .expandAttachedMacro(
+        macro: macro,
+        macroRole: macroRole,
+        discriminator: discriminator,
+        attributeSyntax: attributeSyntax,
+        declSyntax: declSyntax,
+        parentDeclSyntax: parentDeclSyntax,
+        extendedTypeSyntax: extendedTypeSyntax,
+        conformanceListSyntax: conformanceListSyntax,
+        lexicalContext: lexicalContext,
+        staticBuildConfiguration: staticBuildConfiguration
+      )
+      return
+    }
+    if key.equals(to: "getCapability") {
+      guard
+        let capability = payload.optional(
+          "capability",
+          { value -> PluginMessage.HostCapability? in
+            guard let protocolVersion = value.asObject()?.int("protocolVersion") else {
+              return nil
+            }
+            return PluginMessage.HostCapability(protocolVersion: protocolVersion)
+          }
+        )
+      else {
+        return nil
+      }
+      self = .getCapability(capability: capability)
+      return
+    }
+    if key.equals(to: "expandFreestandingMacro") {
+      guard let macro = payload.find("macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+        let macroRole = payload.optional("macroRole", { $0.asString().flatMap(PluginMessage.MacroRole.init(rawValue:)) }),
+        let discriminator = payload.string("discriminator"),
+        let syntax = payload.find("syntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
+        let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
+      else {
+        return nil
+      }
+      self = .expandFreestandingMacro(
+        macro: macro,
+        macroRole: macroRole,
+        discriminator: discriminator,
+        syntax: syntax,
+        lexicalContext: lexicalContext,
+        staticBuildConfiguration: staticBuildConfiguration
+      )
+      return
+    }
+    return nil
+  }
+}
+
+// MARK: Fast decoding of build configurations
+
+private extension JSONMapValue {
+  func stringSet() -> Set<String>? {
+    guard let array = asArray() else {
+      return nil
+    }
+    var result: Set<String> = []
+    for element in array {
+      guard let string = element.asString() else {
+        return nil
+      }
+      result.insert(string)
+    }
+    return result
+  }
+
+  func intArray() -> [Int]? {
+    guard let array = asArray() else {
+      return nil
+    }
+    var result: [Int] = []
+    for element in array {
+      guard element.is(.number), let int = element.asInteger(Int.self) else {
+        return nil
+      }
+      result.append(int)
+    }
+    return result
+  }
+
+  func versionTuple() -> VersionTuple? {
+    guard let components = asObject()?.find("components")?.intArray(), !components.isEmpty else {
+      return nil
+    }
+    return VersionTuple(components: components)
+  }
+}
+
+private extension StaticBuildConfiguration {
+  /// Decodes the same values as the synthesized `Decodable` conformance, but
+  /// returns `nil` instead of throwing, for anything it doesn't handle.
+  init?(fastJSON value: JSONMapValue) {
+    guard let object = value.asObject(),
+      let customConditions = object.find("customConditions")?.stringSet(),
+      let features = object.find("features")?.stringSet(),
+      let attributes = object.find("attributes")?.stringSet(),
+      let targetOSs = object.find("targetOSs")?.stringSet(),
+      let targetArchitectures = object.find("targetArchitectures")?.stringSet(),
+      let targetEnvironments = object.find("targetEnvironments")?.stringSet(),
+      let targetRuntimes = object.find("targetRuntimes")?.stringSet(),
+      let targetPointerAuthenticationSchemes = object.find("targetPointerAuthenticationSchemes")?.stringSet(),
+      let targetObjectFileFormats = object.find("targetObjectFileFormats")?.stringSet(),
+      let targetPointerBitWidth = object.int("targetPointerBitWidth"),
+      let targetAtomicBitWidths = object.find("targetAtomicBitWidths")?.intArray(),
+      let endianness = object.string("endianness").flatMap(Endianness.init(rawValue:)),
+      let languageMode = object.find("languageMode")?.versionTuple(),
+      let compilerVersion = object.find("compilerVersion")?.versionTuple()
+    else {
+      return nil
+    }
+    self.init(
+      customConditions: customConditions,
+      features: features,
+      attributes: attributes,
+      targetOSs: targetOSs,
+      targetArchitectures: targetArchitectures,
+      targetEnvironments: targetEnvironments,
+      targetRuntimes: targetRuntimes,
+      targetPointerAuthenticationSchemes: targetPointerAuthenticationSchemes,
+      targetObjectFileFormats: targetObjectFileFormats,
+      targetPointerBitWidth: targetPointerBitWidth,
+      targetAtomicBitWidths: targetAtomicBitWidths,
+      endianness: endianness,
+      languageVersion: languageMode,
+      compilerVersion: compilerVersion
+    )
   }
 }

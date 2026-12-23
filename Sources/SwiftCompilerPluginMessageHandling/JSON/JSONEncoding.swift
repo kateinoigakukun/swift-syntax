@@ -10,7 +10,14 @@
 //
 //===----------------------------------------------------------------------===//
 
-func encodeToJSON(value: some Encodable) throws -> [UInt8] {
+func encodeToJSON<T: Encodable>(value: T) throws -> [UInt8] {
+  // Replies to the host are written directly, without the overhead of the
+  // generic `Encodable` machinery. The output is identical.
+  if T.self == PluginToHostMessage.self {
+    var writer = JSONWriter()
+    writer.serialize(message: value as! PluginToHostMessage)
+    return writer.data
+  }
   let encoder = JSONEncoding()
   try value.encode(to: encoder)
   return JSONWriter.serialize(encoder.reference ?? .null)
@@ -98,6 +105,7 @@ private struct JSONWriter {
   var data: [UInt8]
   init() {
     data = []
+    data.reserveCapacity(1024)
   }
 
   mutating func write(_ ascii: UInt8) {
@@ -294,7 +302,8 @@ private struct JSONWriter {
   mutating func serialize(object: [String: JSONReference]) {
     write(ascii: "{")
     var first = true
-    for key in object.keys.sorted() {
+    // Sort the entries instead of the keys so the values don't have to be looked up again.
+    for (key, value) in object.sorted(by: { $0.key < $1.key }) {
       if first {
         first = false
       } else {
@@ -302,7 +311,7 @@ private struct JSONWriter {
       }
       serialize(string: key)
       write(ascii: ":")
-      serialize(value: object[key]!)
+      serialize(value: value)
     }
     write(ascii: "}")
   }
@@ -691,5 +700,167 @@ extension JSONEncoding.UnkeyedContainer: UnkeyedEncodingContainer {
 
   func superEncoder() -> any Encoder {
     fatalError("unimplmented")
+  }
+}
+
+// MARK: Fast encoding of replies to the host
+
+/// Writes the same JSON as the synthesized `Encodable` conformances followed
+/// by `JSONWriter.serialize(value:)`: object keys are written in sorted order,
+/// and `nil` optionals are omitted.
+private extension JSONWriter {
+  mutating func key(_ key: StaticString) {
+    write(ascii: "\"")
+    write(string: key)
+    write(string: "\":")
+  }
+
+  mutating func serialize(int: Int) {
+    var string = String(int)
+    string.withUTF8 { write(utf8: $0) }
+  }
+
+  mutating func serialize<Element>(array: [Element], _ serializeElement: (inout Self, Element) -> Void) {
+    write(ascii: "[")
+    var first = true
+    for element in array {
+      if first {
+        first = false
+      } else {
+        write(ascii: ",")
+      }
+      serializeElement(&self, element)
+    }
+    write(ascii: "]")
+  }
+
+  mutating func serialize(position: PluginMessage.Diagnostic.Position) {
+    write(ascii: "{")
+    key("fileName")
+    serialize(string: position.fileName)
+    write(ascii: ",")
+    key("offset")
+    serialize(int: position.offset)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(range: PluginMessage.Diagnostic.PositionRange) {
+    write(ascii: "{")
+    key("endOffset")
+    serialize(int: range.endOffset)
+    write(ascii: ",")
+    key("fileName")
+    serialize(string: range.fileName)
+    write(ascii: ",")
+    key("startOffset")
+    serialize(int: range.startOffset)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(note: PluginMessage.Diagnostic.Note) {
+    write(ascii: "{")
+    key("message")
+    serialize(string: note.message)
+    write(ascii: ",")
+    key("position")
+    serialize(position: note.position)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(change: PluginMessage.Diagnostic.FixIt.Change) {
+    write(ascii: "{")
+    key("newText")
+    serialize(string: change.newText)
+    write(ascii: ",")
+    key("range")
+    serialize(range: change.range)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(fixIt: PluginMessage.Diagnostic.FixIt) {
+    write(ascii: "{")
+    key("changes")
+    serialize(array: fixIt.changes) { $0.serialize(change: $1) }
+    write(ascii: ",")
+    key("message")
+    serialize(string: fixIt.message)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(diagnostic: PluginMessage.Diagnostic) {
+    write(ascii: "{")
+    key("fixIts")
+    serialize(array: diagnostic.fixIts) { $0.serialize(fixIt: $1) }
+    write(ascii: ",")
+    key("highlights")
+    serialize(array: diagnostic.highlights) { $0.serialize(range: $1) }
+    write(ascii: ",")
+    key("message")
+    serialize(string: diagnostic.message)
+    write(ascii: ",")
+    key("notes")
+    serialize(array: diagnostic.notes) { $0.serialize(note: $1) }
+    write(ascii: ",")
+    key("position")
+    serialize(position: diagnostic.position)
+    write(ascii: ",")
+    key("severity")
+    serialize(string: diagnostic.severity.rawValue)
+    write(ascii: "}")
+  }
+
+  mutating func serialize(diagnostics: [PluginMessage.Diagnostic]) {
+    key("diagnostics")
+    serialize(array: diagnostics) { $0.serialize(diagnostic: $1) }
+  }
+
+  mutating func serialize(message: PluginToHostMessage) {
+    write(ascii: "{")
+    switch message {
+    case .getCapabilityResult(let capability):
+      key("getCapabilityResult")
+      write(ascii: "{")
+      key("capability")
+      write(ascii: "{")
+      if let features = capability.features {
+        key("features")
+        serialize(array: features) { $0.serialize(string: $1) }
+        write(ascii: ",")
+      }
+      key("protocolVersion")
+      serialize(int: capability.protocolVersion)
+      write(ascii: "}")
+    case .expandMacroResult(let expandedSource, let diagnostics),
+      .expandFreestandingMacroResult(let expandedSource, let diagnostics):
+      if case .expandMacroResult = message {
+        key("expandMacroResult")
+      } else {
+        key("expandFreestandingMacroResult")
+      }
+      write(ascii: "{")
+      serialize(diagnostics: diagnostics)
+      if let expandedSource {
+        write(ascii: ",")
+        key("expandedSource")
+        serialize(string: expandedSource)
+      }
+    case .expandAttachedMacroResult(let expandedSources, let diagnostics):
+      key("expandAttachedMacroResult")
+      write(ascii: "{")
+      serialize(diagnostics: diagnostics)
+      if let expandedSources {
+        write(ascii: ",")
+        key("expandedSources")
+        serialize(array: expandedSources) { $0.serialize(string: $1) }
+      }
+    case .loadPluginLibraryResult(let loaded, let diagnostics):
+      key("loadPluginLibraryResult")
+      write(ascii: "{")
+      serialize(diagnostics: diagnostics)
+      write(ascii: ",")
+      key("loaded")
+      write(string: loaded ? "true" : "false")
+    }
+    write(string: "}}")
   }
 }
