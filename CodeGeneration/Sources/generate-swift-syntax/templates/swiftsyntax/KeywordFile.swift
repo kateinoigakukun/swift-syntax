@@ -54,8 +54,12 @@ let keywordFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
         if length <= 8 {
           // Switch on the bytes as one integer, which the compiler searches. A switch
           // over `SyntaxText` walks a chain, reloading the bytes for each candidate.
+          // Widen each byte through `UInt`: `UInt64(_: UInt8)` goes through the
+          // generic multi-word conversion where `UInt64` is wider than a word.
           let terms = (0..<length).map { i in
-            i == 0 ? "UInt64(text[0])" : "UInt64(text[\(i)]) << \(i * 8)"
+            i == 0
+              ? "UInt64(_truncatingBits: UInt(text[0]))"
+              : "UInt64(_truncatingBits: UInt(text[\(i)])) << \(i * 8)"
           }
           DeclSyntax("let packed = \(raw: terms.joined(separator: " | "))")
           try! SwitchExprSyntax("switch packed") {

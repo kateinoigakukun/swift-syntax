@@ -283,7 +283,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length2 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8
     switch packed {
     case 0x7361:  // as
       self = .as
@@ -303,7 +303,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length3 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16
     switch packed {
     case 0x696261:  // abi
       self = .abi
@@ -335,7 +335,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length4 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16 | UInt64(text[3]) << 24
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16 | UInt64(_truncatingBits: UInt(text[3])) << 24
     switch packed {
     case 0x65736163:  // case
       self = .case
@@ -391,7 +391,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length5 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16 | UInt64(text[3]) << 24 | UInt64(text[4]) << 32
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16 | UInt64(_truncatingBits: UInt(text[3])) << 24 | UInt64(_truncatingBits: UInt(text[4])) << 32
     switch packed {
     case 0x65766f6d5f:  // _move
       self = ._move
@@ -445,7 +445,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length6 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16 | UInt64(text[3]) << 24 | UInt64(text[4]) << 32 | UInt64(text[5]) << 40
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16 | UInt64(_truncatingBits: UInt(text[3])) << 24 | UInt64(_truncatingBits: UInt(text[4])) << 32 | UInt64(_truncatingBits: UInt(text[5])) << 40
     switch packed {
     case 0x7373616c435f:  // _Class
       self = ._Class
@@ -501,7 +501,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length7 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16 | UInt64(text[3]) << 24 | UInt64(text[4]) << 32 | UInt64(text[5]) << 40 | UInt64(text[6]) << 48
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16 | UInt64(_truncatingBits: UInt(text[3])) << 24 | UInt64(_truncatingBits: UInt(text[4])) << 32 | UInt64(_truncatingBits: UInt(text[5])) << 40 | UInt64(_truncatingBits: UInt(text[6])) << 48
     switch packed {
     case 0x64656e776f5f5f:  // __owned
       self = .__owned
@@ -551,7 +551,7 @@ public enum Keyword: UInt8, Hashable, Sendable {
   }
 
   private init?(_length8 text: SyntaxText) {
-    let packed = UInt64(text[0]) | UInt64(text[1]) << 8 | UInt64(text[2]) << 16 | UInt64(text[3]) << 24 | UInt64(text[4]) << 32 | UInt64(text[5]) << 40 | UInt64(text[6]) << 48 | UInt64(text[7]) << 56
+    let packed = UInt64(_truncatingBits: UInt(text[0])) | UInt64(_truncatingBits: UInt(text[1])) << 8 | UInt64(_truncatingBits: UInt(text[2])) << 16 | UInt64(_truncatingBits: UInt(text[3])) << 24 | UInt64(_truncatingBits: UInt(text[4])) << 32 | UInt64(_truncatingBits: UInt(text[5])) << 40 | UInt64(_truncatingBits: UInt(text[6])) << 48 | UInt64(_truncatingBits: UInt(text[7])) << 56
     switch packed {
     case 0x6465726168735f5f:  // __shared
       self = .__shared
