@@ -136,15 +136,23 @@ extension Parser.Lookahead {
       return nil
     }
 
-    let recoveryPrecedence =
-      overrideRecoveryPrecedence ?? allCases.lazy.map({
-        // FIXME: Use `\.spec.recoveryPrecedence` (rdar://186588859).
-        return $0.spec.recoveryPrecedence
-      }).min()!
+    // Compute both in a single pass, without creating key paths or temporary arrays.
+    var minimumRecoveryPrecedence: TokenPrecedence? = nil
+    var allowAtStartOfLine = true
+    for element in allCases {
+      let spec = element.spec
+      if let current = minimumRecoveryPrecedence {
+        minimumRecoveryPrecedence = min(current, spec.recoveryPrecedence)
+      } else {
+        minimumRecoveryPrecedence = spec.recoveryPrecedence
+      }
+      allowAtStartOfLine = allowAtStartOfLine && spec.allowAtStartOfLine
+    }
+    let recoveryPrecedence = overrideRecoveryPrecedence ?? minimumRecoveryPrecedence!
 
     return self.canRecoverToImpl(
       recoveryPrecedence: recoveryPrecedence,
-      allowAtStartOfLine: allCases.allSatisfy(\.spec.allowAtStartOfLine),
+      allowAtStartOfLine: allowAtStartOfLine,
       recursionDepth: 1,
       matchesSpec: { lookahead in
         guard let (specSet, _) = lookahead.at(anyIn: specSet) else { return nil }

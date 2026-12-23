@@ -39,10 +39,23 @@ public struct TokenSpec: Sendable {
   /// they know how to handle the identifier -> keyword remapping.
   fileprivate let remapping: RawTokenKind?
 
+  /// The precedence given at initialization, if any. Otherwise the precedence
+  /// is computed when it's needed, which is rarely: most token specs are only
+  /// created to match a token against them.
+  private let explicitRecoveryPrecedence: TokenPrecedence?
+
   /// The recovery precedence that should be used when consuming this token. By
   /// default this is the token precedence of `rawTokenKind` but it can be
   /// overridden.
-  let recoveryPrecedence: TokenPrecedence
+  var recoveryPrecedence: TokenPrecedence {
+    if let explicitRecoveryPrecedence {
+      return explicitRecoveryPrecedence
+    }
+    if let keyword {
+      return TokenPrecedence(keyword)
+    }
+    return TokenPrecedence(nonKeyword: rawTokenKind)
+  }
 
   /// Whether the token is allowed to be at the start of a line. Defaults to
   /// `true` but can be set to `false` to consume a token for recovery purposes
@@ -63,7 +76,7 @@ public struct TokenSpec: Sendable {
     self.rawTokenKind = rawTokenKind
     self.keyword = nil
     self.remapping = remapping
-    self.recoveryPrecedence = recoveryPrecedence ?? TokenPrecedence(nonKeyword: rawTokenKind)
+    self.explicitRecoveryPrecedence = recoveryPrecedence
     self.allowAtStartOfLine = allowAtStartOfLine
   }
 
@@ -77,7 +90,7 @@ public struct TokenSpec: Sendable {
     self.rawTokenKind = .keyword
     self.keyword = keyword
     self.remapping = remapping
-    self.recoveryPrecedence = recoveryPrecedence ?? TokenPrecedence(keyword)
+    self.explicitRecoveryPrecedence = recoveryPrecedence
     self.allowAtStartOfLine = allowAtStartOfLine
   }
 
