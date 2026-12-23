@@ -1435,6 +1435,36 @@ extension RawSyntax {
     }
   }
 
+  /// Make a layout node of `kind` with `count` children, which `initializer`
+  /// initializes, adding `leadingTrivia` and `trailingTrivia` to its first and
+  /// last token.
+  ///
+  /// Unlike `makeLayout(kind:from:arena:leadingTrivia:trailingTrivia:)`, the
+  /// children don't need to be collected first when no trivia is added.
+  static func makeLayout(
+    kind: SyntaxKind,
+    count: Int,
+    arena: __shared RawSyntaxArena,
+    leadingTrivia: Trivia?,
+    trailingTrivia: Trivia?,
+    initializingWith initializer: (UnsafeMutableBufferPointer<RawSyntax?>) -> Void
+  ) -> RawSyntax {
+    if leadingTrivia != nil || trailingTrivia != nil {
+      let layout = [RawSyntax?](unsafeUninitializedCapacity: count) { buffer, initializedCount in
+        initializer(buffer)
+        initializedCount = count
+      }
+      return .makeLayout(
+        kind: kind,
+        from: layout,
+        arena: arena,
+        leadingTrivia: leadingTrivia,
+        trailingTrivia: trailingTrivia
+      )
+    }
+    return .makeLayout(kind: kind, uninitializedCount: count, arena: arena, initializingWith: initializer)
+  }
+
   static func makeLayout(
     kind: SyntaxKind,
     from collection: some Collection<RawSyntax?>,

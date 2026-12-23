@@ -77,69 +77,46 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
           \(initSignature.generateInitializerDeclHeader())
           """
         ) {
-          let parameters = ClosureParameterListSyntax {
-            for child in node.children {
-              ClosureParameterSyntax(firstName: child.varDeclName)
+          // Generic parameters are kept alive as `Syntax`, so that the tuple's
+          // type is known statically rather than formed at run time.
+          let lifetimeElements = node.children.map { child -> String in
+            let name = child.baseCallName.description
+            guard child.kind.isNodeChoicesEmpty && child.hasBaseType else {
+              return name
             }
+            return child.isOptional ? "\(name).map { Syntax($0) }" : "Syntax(\(name))"
           }
 
-          let closureSignature = ClosureSignatureSyntax(
-            parameterClause: .parameterClause(
-              ClosureParameterClauseSyntax(
-                parameters: ClosureParameterListSyntax {
-                  ClosureParameterSyntax(firstName: .identifier("arena"))
-                  ClosureParameterSyntax(firstName: .wildcardToken())
-                }
-              )
+          let initializeChildren = node.children.enumerated().map { (index, child) -> String in
+            let raw = MemberAccessExprSyntax(
+              base: child.buildableType.optionalChained(
+                expr: ExprSyntax("\(child.baseCallName)")
+              ),
+              period: .periodToken(),
+              name: "raw"
             )
-          )
-          let layoutList = ArrayExprSyntax {
-            for child in node.children {
-              ArrayElementSyntax(
-                expression: MemberAccessExprSyntax(
-                  base: child.buildableType.optionalChained(
-                    expr: ExprSyntax("\(child.baseCallName)")
-                  ),
-                  period: .periodToken(),
-                  name: "raw"
-                )
-              )
-            }
+            return "layout.initializeElement(at: \(index), to: \(raw))"
           }
 
-          let initializer = FunctionCallExprSyntax(
-            calledExpression: ExprSyntax("withExtendedLifetime"),
-            leftParen: .leftParenToken(),
-            arguments: LabeledExprListSyntax {
-              LabeledExprSyntax(expression: ExprSyntax("(RawSyntaxArena(), (\(parameters)))"))
-            },
-            rightParen: .rightParenToken(),
-            trailingClosure: ClosureExprSyntax(signature: closureSignature) {
-              DeclSyntax("let layout: [RawSyntax?] = \(layoutList)")
-              DeclSyntax(
-                """
-                let raw = RawSyntax.makeLayout(
-                  kind: SyntaxKind.\(node.memberCallName),
-                  from: layout,
-                  arena: arena,
-                  leadingTrivia: leadingTrivia,
-                  trailingTrivia: trailingTrivia
-                )
-                """
-              )
-              StmtSyntax("return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)")
+          ExprSyntax(
+            """
+            // Extend the lifetime of all parameters so their arenas don't get destroyed
+            // before they can be added as children of the new arena.
+            self = withExtendedLifetime((RawSyntaxArena(), (
+              \(raw: lifetimeElements.joined(separator: ",\n"))
+            ))) { (arena, _) in
+              let raw = RawSyntax.makeLayout(
+                kind: SyntaxKind.\(node.memberCallName),
+                count: \(raw: node.children.count),
+                arena: arena,
+                leadingTrivia: leadingTrivia,
+                trailingTrivia: trailingTrivia
+              ) { layout in
+                \(raw: initializeChildren.joined(separator: "\n"))
+              }
+              return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
             }
-          )
-
-          InfixOperatorExprSyntax(
-            leadingTrivia: """
-              // Extend the lifetime of all parameters so their arenas don't get destroyed
-              // before they can be added as children of the new arena.
-
-              """,
-            leftOperand: ExprSyntax("self"),
-            operator: ExprSyntax(AssignmentExprSyntax()),
-            rightOperand: initializer
+            """
           )
         }
 
