@@ -10,17 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftBasicFormat
+@_spi(MacroExpansion) public import SwiftBasicFormat
 internal import SwiftDiagnostics
 @_spi(RawSyntax) @_spi(Testing) internal import SwiftParser
 @_spi(RawSyntax) public import SwiftSyntax
-
-/// An individual interpolated syntax node.
-struct InterpolatedSyntaxNode {
-  let node: Syntax
-  let startIndex: Int
-  let endIndex: Int
-}
 
 /// The string interpolation type used for creating syntax nodes.
 public struct SyntaxStringInterpolation {
@@ -35,23 +28,20 @@ public struct SyntaxStringInterpolation {
   /// whitespace, that trivia. This allows us to apply this indentation to all
   /// lines of an interpolated syntax node.
   var lastIndentation: Trivia?
-
-  /// Tracks of all of the syntax nodes that were interpolated into the
-  /// syntax.
-  ///
-  /// For each node, we record the syntax node, its start position within the
-  /// source text, and its UTF-8 length.
-  var interpolatedSyntaxNodes: [InterpolatedSyntaxNode] = []
 }
 
 extension SyntaxStringInterpolation: StringInterpolationProtocol {
   public init(literalCapacity: Int, interpolationCount: Int) {
-    interpolatedSyntaxNodes.reserveCapacity(interpolationCount)
+    sourceText.reserveCapacity(literalCapacity)
   }
 
   /// Append source text to the interpolation.
   public mutating func appendLiteral(_ text: String) {
     sourceText.append(contentsOf: text.utf8)
+    if let lastIndentation = Self.asciiLastLineIndentation(text) {
+      self.lastIndentation = lastIndentation
+      return
+    }
     let lines = text.split(whereSeparator: \.isNewline)
     if let lastLine = lines.last, lastLine.allSatisfy({ $0 == " " }) {
       self.lastIndentation = .spaces(lastLine.count)
@@ -59,6 +49,45 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
       self.lastIndentation = .tabs(lastLine.count)
     } else {
       self.lastIndentation = nil
+    }
+  }
+
+  /// For an ASCII `text`, computes `lastIndentation` like `appendLiteral(_:)`
+  /// without splitting `text` into lines of `Character`s. Returns `nil` if
+  /// `text` is not ASCII; returns `.some(nil)` if there is no indentation.
+  private static func asciiLastLineIndentation(_ text: String) -> Trivia?? {
+    var text = text
+    return text.withUTF8 { bytes -> Trivia?? in
+      // `Character.isNewline` is true for these ASCII characters: \n, VT, FF and \r.
+      func isNewline(_ byte: UInt8) -> Bool { byte >= 0x0A && byte <= 0x0D }
+      var end = bytes.count
+      // Empty lines are omitted when splitting into lines, so skip trailing newlines.
+      while end > 0 && isNewline(bytes[end - 1]) {
+        end -= 1
+      }
+      var start = end
+      while start > 0 && !isNewline(bytes[start - 1]) {
+        if bytes[start - 1] >= 0x80 {
+          return nil
+        }
+        start -= 1
+      }
+      // The characters before the last line don't matter, but they must be ASCII
+      // so that the bytes above are characters.
+      for byte in bytes[..<start] where byte >= 0x80 {
+        return nil
+      }
+      guard start < end else {
+        return .some(nil)
+      }
+      let lastLine = bytes[start..<end]
+      if lastLine.allSatisfy({ $0 == UInt8(ascii: " ") }) {
+        return .some(.spaces(lastLine.count))
+      }
+      if lastLine.allSatisfy({ $0 == UInt8(ascii: "\t") }) {
+        return .some(.tabs(lastLine.count))
+      }
+      return .some(nil)
     }
   }
 
@@ -72,7 +101,6 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
   public mutating func appendInterpolation<Node: SyntaxProtocol>(
     _ node: Node
   ) {
-    let startIndex = sourceText.count
     let indentedNode: Node
     if let lastIndentation {
       indentedNode = node.indented(by: lastIndentation)
@@ -80,13 +108,6 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
       indentedNode = node
     }
     sourceText.append(contentsOf: indentedNode.syntaxTextBytes)
-    interpolatedSyntaxNodes.append(
-      .init(
-        node: Syntax(indentedNode),
-        startIndex: startIndex,
-        endIndex: sourceText.count
-      )
-    )
     self.lastIndentation = nil
   }
 
@@ -121,6 +142,12 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
     _ buildable: some SyntaxProtocol,
     format: BasicFormat = BasicFormat()
   ) {
+    // Only the text of the formatted node is used, so write it directly
+    // unless it has to be indented.
+    if lastIndentation == nil {
+      sourceText.append(contentsOf: buildable.formattedDescription(using: format).utf8)
+      return
+    }
     self.appendInterpolation(buildable.formatted(using: format))
   }
 
@@ -133,10 +160,23 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
   /// Interpolates a literal or similar expression syntax equivalent to `value`.
   ///
   /// - SeeAlso: ``SwiftSyntax/ExprSyntax/init(literal:)``
-  public mutating func appendInterpolation(
-    literal value: some ExpressibleByLiteralSyntax,
+  public mutating func appendInterpolation<Literal: ExpressibleByLiteralSyntax>(
+    literal value: Literal,
     format: BasicFormat = BasicFormat()
   ) {
+    // A string is the most common literal. Write its text directly rather
+    // than build a node and format it, when that gives the same text: when it
+    // doesn't need indenting and is formatted by a `BasicFormat` itself, which
+    // doesn't change a string literal unless it starts out indented.
+    if Literal.self == String.self, lastIndentation == nil, type(of: format) == BasicFormat.self,
+      format.indentationStack.count == 1, format.indentationStack[0].indentation.isEmpty
+    {
+      let string = withUnsafePointer(to: value) {
+        $0.withMemoryRebound(to: String.self, capacity: 1) { $0.pointee }
+      }
+      sourceText.append(contentsOf: StringLiteralExprSyntax.text(content: string).utf8)
+      return
+    }
     self.appendInterpolation(ExprSyntax(literal: value), format: format)
   }
 
