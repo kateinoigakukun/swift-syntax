@@ -50,6 +50,11 @@ open class SyntaxRewriter {
       return rewritten
     }
 
+    // Nothing changed, so the node already has its parent.
+    if rewritten.raw.id == node.raw.id {
+      return Syntax(node)
+    }
+
     return withExtendedLifetime(rewritten) {
       return Syntax(node).replacingSelf(rewritten.raw, rawNodeArena: rewritten.raw.arenaReference.retained, rawAllocationArena: RawSyntaxArena())
     }

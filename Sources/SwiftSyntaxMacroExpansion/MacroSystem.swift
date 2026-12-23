@@ -612,7 +612,9 @@ public class AttributeRemover: SyntaxRewriter {
   private func prependAndClearAccumulatedTrivia<T: SyntaxProtocol>(to syntaxNode: T) -> T {
     guard !triviaToAttachToNextToken.isEmpty else { return syntaxNode }
     defer { triviaToAttachToNextToken = Trivia() }
-    return syntaxNode.with(\.leadingTrivia, triviaToAttachToNextToken + syntaxNode.leadingTrivia)
+    var result = syntaxNode
+    result.leadingTrivia = triviaToAttachToNextToken + syntaxNode.leadingTrivia
+    return result
   }
 }
 
