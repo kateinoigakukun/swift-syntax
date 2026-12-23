@@ -303,6 +303,7 @@ swift_syntax_library(
         ":SwiftParser",
         ":SwiftParserDiagnostics",
         ":SwiftSyntax",
+        ":_SwiftSyntaxCShims",
     ],
 )
 
