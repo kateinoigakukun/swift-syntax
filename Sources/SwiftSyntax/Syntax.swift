@@ -26,7 +26,9 @@ private import _SwiftSyntaxCShims
 /// Each node has accessors for its known children, and allows efficient
 /// iteration over the children through its `children` property.
 public struct Syntax: SyntaxProtocol, SyntaxHashable {
-  let arena: SyntaxDataArena
+  // `SyntaxDataArena` is a `ManagedBuffer`, which can't conform to `Sendable`,
+  // but it is safe to share: it is only mutated while its mutex is held.
+  nonisolated(unsafe) let arena: SyntaxDataArena
   let dataRef: SyntaxDataReference
 
   static func isKindOf(_ kind: SyntaxKind) -> Bool {
@@ -114,7 +116,7 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
   ///     has a chance to retain it.
   static func forRoot(_ raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> Syntax {
     precondition(rawNodeArena == raw.arenaReference)
-    let arena = SyntaxDataArena(raw: raw, rawNodeArena: rawNodeArena)
+    let arena = SyntaxDataArena.make(raw: raw, rawNodeArena: rawNodeArena)
     return Self(arena: arena, dataRef: arena.root)
   }
 
@@ -386,39 +388,59 @@ struct SyntaxData: Sendable {
 }
 
 /// `SyntaxDataArena` manages the entire data of a `Syntax` tree.
-final class SyntaxDataArena: @unchecked Sendable {
-  /// Mutex for locking the data when populating layout buffers.
-  ///
-  /// - Note: `UnsafeMutableRawPointer` + casting accessor is a workaround to silence the warning 'cannot bypass resilience'.
-  private let _mutex: UnsafeMutableRawPointer?
-  private func mutex() -> PlatformMutex { PlatformMutex(opaque: self._mutex) }
+///
+/// The data of the root node is allocated with the arena object itself, and the
+/// data of the other nodes in slabs, once they are first visited. So a tree whose
+/// children are never visited, like a token or a node made only to become the
+/// child of another, takes one allocation.
+final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
+  struct Header {
+    /// Mutex for locking the data when populating layout buffers.
+    ///
+    /// - Note: `UnsafeMutableRawPointer` + casting accessor is a workaround to silence the warning 'cannot bypass resilience'.
+    let mutex: UnsafeMutableRawPointer?
 
-  /// Allocator, stored inline rather than as a ``BumpPtrAllocator`` object to
-  /// save an allocation per arena. Mutated only while `mutex` is held.
-  @exclusivity(unchecked)
-  private var allocator: BumpPtrAllocatorStorage
+    /// Allocator for the data of the nodes other than the root. Mutated only
+    /// while `mutex` is held.
+    var allocator: BumpPtrAllocatorStorage
 
-  /// Retaining reference to the arena of the _root_ ``RawSyntax``
-  private let rawArena: RetainedRawSyntaxArena
+    /// Retaining reference to the arena of the _root_ ``RawSyntax``
+    let rawArena: RetainedRawSyntaxArena
+  }
 
   /// Root node.
-  let root: SyntaxDataReference
+  var root: SyntaxDataReference {
+    return withUnsafeMutablePointerToElements { elements in
+      SyntaxDataReference(UnsafePointer(UnsafeMutableRawPointer(elements).assumingMemoryBound(to: SyntaxData.self)))
+    }
+  }
 
-  init(raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) {
+  private func mutex() -> PlatformMutex { PlatformMutex(opaque: header.mutex) }
+
+  static func make(raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> SyntaxDataArena {
     precondition(rawNodeArena == raw.arenaReference)
 
-    self._mutex = PlatformMutex.create().opaque
-    var allocator = BumpPtrAllocatorStorage(initialSlabSize: Self.slabSize(for: raw))
-    self.root = Self.createDataImpl(allocator: &allocator, raw: raw, parent: nil, absoluteInfo: .forRoot(raw))
-    self.allocator = allocator
-    self.rawArena = rawNodeArena
+    let rootSize = Self.dataSize(childCount: raw.layoutView?.children.count ?? 0)
+    let wordSize = MemoryLayout<UInt>.stride
+    let buffer = Self.create(minimumCapacity: (rootSize + wordSize - 1) / wordSize) { _ in
+      Header(
+        mutex: PlatformMutex.create().opaque,
+        allocator: BumpPtrAllocatorStorage(initialSlabSize: Self.slabSize(for: raw)),
+        rawArena: rawNodeArena
+      )
+    }
+    let arena = unsafeDowncast(buffer, to: SyntaxDataArena.self)
+    arena.withUnsafeMutablePointerToElements { elements in
+      _ = Self.initializeData(at: UnsafeMutableRawPointer(elements), raw: raw, parent: nil, absoluteInfo: .forRoot(raw))
+    }
+    return arena
   }
 
   deinit {
-    // Debug print for re-evaluating `slabSize(for:)`
-    // print("nodeCount: \(root.pointee.raw.totalNodes), slabSize: \(Self.slabSize(for: root.pointee.raw)), allocated: \(allocator.totalByteSizeAllocated), overflowed: \(Self.slabSize(for: root.pointee.raw) < allocator.totalByteSizeAllocated)")
-    self.mutex().destroy()
-    allocator.deallocateAll()
+    withUnsafeMutablePointerToHeader { header in
+      PlatformMutex(opaque: header.pointee.mutex).destroy()
+      header.pointee.allocator.deallocateAll()
+    }
   }
 
   /// Return the childen data of the given node.
@@ -469,7 +491,17 @@ final class SyntaxDataArena: @unchecked Sendable {
   /// names.
   private func createLayoutDataImpl(_ parent: SyntaxDataReference) -> UnsafeBufferPointer<SyntaxDataReference?> {
     let layoutView = parent.pointee.raw.layoutView!
-    let allocated = self.allocator.allocate(SyntaxDataReference?.self, count: Int(layoutView.logicalChildCount))
+    return withUnsafeMutablePointerToHeader { header in
+      Self.createLayoutDataImpl(parent, layoutView: layoutView, allocator: &header.pointee.allocator)
+    }
+  }
+
+  private static func createLayoutDataImpl(
+    _ parent: SyntaxDataReference,
+    layoutView: RawSyntaxLayoutView,
+    allocator: inout BumpPtrAllocatorStorage
+  ) -> UnsafeBufferPointer<SyntaxDataReference?> {
+    let allocated = allocator.allocate(SyntaxDataReference?.self, count: Int(layoutView.logicalChildCount))
     var ptr = allocated.baseAddress!
     var absoluteInfo = parent.pointee.absoluteInfo.advancedToFirstChild()
 
@@ -477,7 +509,7 @@ final class SyntaxDataArena: @unchecked Sendable {
     func place(_ raw: RawSyntax?) {
       if let raw {
         ptr.initialize(
-          to: Self.createDataImpl(allocator: &self.allocator, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
+          to: Self.createDataImpl(allocator: &allocator, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
         )
       } else {
         ptr.initialize(to: nil)
@@ -494,7 +526,7 @@ final class SyntaxDataArena: @unchecked Sendable {
       // one nor the mapping to the positions the tree describes.
       for raw in layoutView.elements {
         ptr.initialize(
-          to: Self.createDataImpl(allocator: &self.allocator, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
+          to: Self.createDataImpl(allocator: &allocator, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
         )
         absoluteInfo = absoluteInfo.advancedBySibling(raw)
         ptr += 1
@@ -538,9 +570,20 @@ final class SyntaxDataArena: @unchecked Sendable {
 
     let nodeCount = Int(raw.totalNodes)
     assert(nodeCount != 0, "The tree needs to contain at least the root node")
-    let totalSize = dataSize + (dataSize + pointerSize * 4) * (nodeCount &- 1)
+    // The root's data is allocated with the arena.
+    let totalSize = (dataSize + pointerSize * 4) * (nodeCount &- 1)
     // Power of 2 might look nicer, but 'BumpPtrAllocator' doesn't require that.
-    return min(totalSize, 4096)
+    return min(max(totalSize, dataSize), 4096)
+  }
+
+  /// The size of the data of a node with `childCount` children.
+  private static func dataSize(childCount: Int) -> Int {
+    var totalSize = MemoryLayout<SyntaxData>.stride
+    if childCount != 0 {
+      // Tail allocate the storage for the pointer to the lazily allocated layout data.
+      totalSize &+= MemoryLayout<AtomicPointer>.size
+    }
+    return totalSize
   }
 
   /// Allocate and initialize `SyntaxData` with the trailing pointer storage for the references to the children.
@@ -554,13 +597,21 @@ final class SyntaxDataArena: @unchecked Sendable {
 
     // Allocate 'SyntaxData' + storage for the reference to the children data.
     // NOTE: If you change the memory layout, revisit 'slabSize(for:)' too.
-    var totalSize = MemoryLayout<SyntaxData>.stride
-    if childCount != 0 {
-      // Tail allocate the storage for the pointer to the lazily allocated layout data.
-      totalSize &+= MemoryLayout<AtomicPointer>.size
-    }
+    let totalSize = dataSize(childCount: childCount)
     let alignment = MemoryLayout<SyntaxData>.alignment
     let allocated = allocator.allocate(byteCount: totalSize, alignment: alignment).baseAddress!
+    return initializeData(at: allocated, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
+  }
+
+  /// Initialize `SyntaxData` with the trailing pointer storage for the references
+  /// to the children at `allocated`, which has room for `dataSize(childCount:)`.
+  private static func initializeData(
+    at allocated: UnsafeMutableRawPointer,
+    raw: RawSyntax,
+    parent: SyntaxDataReference?,
+    absoluteInfo: AbsoluteSyntaxInfo
+  ) -> SyntaxDataReference {
+    let childCount = raw.layoutView?.children.count ?? 0
 
     // Initialize the data.
     let dataRef = allocated.bindMemory(to: SyntaxData.self, capacity: 1)
