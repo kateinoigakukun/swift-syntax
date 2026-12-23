@@ -45,13 +45,31 @@ private import _SwiftSyntaxCShims
 /// when worked with at that level.
 @_spi(RawSyntax)
 public class RawSyntaxArena {
-  /// Bump-pointer allocator for all "intern" methods.
-  fileprivate let allocator: BumpPtrAllocator
+  /// Bump-pointer allocator for all "intern" methods, stored inline rather
+  /// than as a ``BumpPtrAllocator`` object to save an allocation per arena.
+  // `@exclusivity(unchecked)`: an arena is used by one thread at a time.
+  @exclusivity(unchecked)
+  private final var allocator: BumpPtrAllocatorStorage
 
   /// If the syntax tree that’s allocated in this arena references nodes from
   /// other arenas, `childRefs` contains references to the arenas. Child arenas
   /// are retained in `addChild()` and are released in `deinit`.
+  // `@exclusivity(unchecked)`: an arena is used by one thread at a time, and
+  // the dynamic checks are a large part of the cost of building small trees.
+  //
+  // Most arenas have at most two children, so the first two are kept inline
+  // and only the rest go in a set, which then doesn't need storage.
+  @exclusivity(unchecked)
+  private var firstChildRef: RawSyntaxArenaRef?
+  @exclusivity(unchecked)
+  private var secondChildRef: RawSyntaxArenaRef?
+  @exclusivity(unchecked)
   private var childRefs: Set<RawSyntaxArenaRef>
+  /// The arena most recently added to `childRefs`. The children of a node
+  /// usually come from the same few arenas, so checking it first avoids most
+  /// lookups in `childRefs`.
+  @exclusivity(unchecked)
+  private var lastChildRef: RawSyntaxArenaRef?
 
   #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
   /// Whether or not this arena has been added to other arenas as a child.
@@ -72,17 +90,19 @@ public class RawSyntaxArena {
   }
 
   fileprivate init(slabSize: Int) {
-    self.allocator = BumpPtrAllocator(initialSlabSize: slabSize)
+    self.allocator = BumpPtrAllocatorStorage(initialSlabSize: slabSize)
+    self.firstChildRef = nil
+    self.secondChildRef = nil
     self.childRefs = []
+    self.lastChildRef = nil
     #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
     self._hasParent = UnsafeMutableRawPointer(swiftsyntax_atomic_bool_create(false))
     #endif
   }
 
   deinit {
-    for child in childRefs {
-      child.release()
-    }
+    allocator.deallocateAll()
+    forEachChildRef { $0.release() }
     #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
     swiftsyntax_atomic_bool_destroy(self.hasParent())
     #endif
@@ -158,12 +178,35 @@ public class RawSyntaxArena {
     )
     #endif
 
-    if childRefs.insert(otherRef).inserted {
+    if lastChildRef == otherRef { return }
+    lastChildRef = otherRef
+    let inserted: Bool
+    if firstChildRef == nil {
+      firstChildRef = otherRef
+      inserted = true
+    } else if firstChildRef == otherRef {
+      inserted = false
+    } else if secondChildRef == nil {
+      secondChildRef = otherRef
+      inserted = true
+    } else if secondChildRef == otherRef {
+      inserted = false
+    } else {
+      inserted = childRefs.insert(otherRef).inserted
+    }
+    if inserted {
       otherRef.retain()
       #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
       otherRef.setHasParent(true)
       #endif
     }
+  }
+
+  /// Calls `body` with each child arena once.
+  private func forEachChildRef(_ body: (RawSyntaxArenaRef) -> Void) {
+    if let firstChildRef { body(firstChildRef) }
+    if let secondChildRef { body(secondChildRef) }
+    for childRef in childRefs { body(childRef) }
   }
 
   /// Checks if the given syntax text is managed by this arena.
@@ -180,8 +223,10 @@ public class RawSyntaxArena {
     var seen: Set<RawSyntaxArenaRef> = [RawSyntaxArenaRef(self)]
     var stack: [RawSyntaxArena] = [self]
     while let arena = stack.popLast() {
-      for childRef in arena.childRefs where seen.insert(childRef).inserted {
-        stack.append(childRef.value)
+      arena.forEachChildRef { childRef in
+        if seen.insert(childRef).inserted {
+          stack.append(childRef.value)
+        }
       }
     }
     return seen.count

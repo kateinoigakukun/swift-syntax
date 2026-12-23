@@ -16,6 +16,75 @@
 /// memory allocations are necessary until that slab is completely filled up.
 @_spi(BumpPtrAllocator) @_spi(Testing)
 public final class BumpPtrAllocator {
+  @usableFromInline
+  static let SLAB_ALIGNMENT: Int = BumpPtrAllocatorStorage.SLAB_ALIGNMENT
+
+  // `@exclusivity(unchecked)`: an allocator is used by one thread at a time, and
+  // the dynamic checks are a large part of the cost of building small trees.
+  @exclusivity(unchecked)
+  @usableFromInline
+  var storage: BumpPtrAllocatorStorage
+
+  /// Construct a new ``BumpPtrAllocator``.
+  public init(initialSlabSize: Int) {
+    storage = BumpPtrAllocatorStorage(initialSlabSize: initialSlabSize)
+  }
+
+  deinit {
+    storage.deallocateAll()
+  }
+
+  /// Allocate 'byteCount' of memory.
+  ///
+  /// The returned buffer is not bound to any types, nor initialized.
+  /// Clients should never call `deallocate()` on the returned buffer.
+  @inlinable
+  public func allocate(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
+    return storage.allocate(byteCount: byteCount, alignment: alignment)
+  }
+
+  /// Allocate a chunk of bound memory of `MemoryLayout<T>.stride * count'.
+  ///
+  /// The returned buffer is bound to the type, but not initialized.
+  /// Clients should never call `deallocate()` on the returned buffer.
+  /// In general, using ``BumpPtrAllocator`` for placing non-trivial values (e.g.
+  /// class instances, existentials, etc.) is strongly discouraged because they
+  /// are not automatically deinitialized.
+  @inlinable
+  public func allocate<T>(_: T.Type, count: Int) -> UnsafeMutableBufferPointer<T> {
+    return storage.allocate(T.self, count: count)
+  }
+
+  /// Check if the address is managed by this allocator.
+  public func contains(address: UnsafeRawPointer) -> Bool {
+    return storage.contains(address: address)
+  }
+
+  /// Estimated total memory size this allocator itself is consuming.
+  ///
+  /// This is always bigger than or equal to `totalByteSizeAllocated`.
+  public var totalMemorySize: Int {
+    return storage.totalMemorySize
+  }
+
+  /// Total number of bytes allocated to the clients.
+  ///
+  /// This allocator is wasting `totalMemorySize - totalByteSizeAllocated` bytes
+  /// of memory.
+  public var totalByteSizeAllocated: Int {
+    storage._totalBytesAllocated
+  }
+}
+
+/// The state of a bump-pointer allocator, kept as a value so that an object
+/// that allocates from it, like a syntax arena, can store it inline instead of
+/// allocating a separate ``BumpPtrAllocator`` object.
+///
+/// - Important: Copies share the slabs. The owner calls `deallocateAll()`
+///   exactly once, when no memory allocated from it is used anymore, and must
+///   not use a copy afterwards.
+@usableFromInline
+struct BumpPtrAllocatorStorage {
   typealias Slab = UnsafeMutableRawBufferPointer
 
   static private let GROWTH_DELAY: Int = 128
@@ -25,17 +94,15 @@ public final class BumpPtrAllocator {
   @usableFromInline
   let initialSlabSize: Int
 
+  /// The first slab. Most allocators never need a second one, so it is kept
+  /// out of `slabs`, which then doesn't need storage.
+  private var firstSlab: Slab?
+  /// The slabs after `firstSlab`.
   private var slabs: [Slab]
   /// Pair of pointers in the current slab.
-  /// - pointer: Points to the next unused address in `slabs.last`.
-  /// - end: Points to the end address of `slabs.last`. This is equivalent to
-  ///        `slabs.last!.baseAddress! + slabs.last!.count`
-  /// 'nil' if `slabs` is empty.
-  /// - Important: `@exclusivity(unchecked)` because the bump is inlined into
-  ///   other modules, where the compiler cannot see that no two accesses
-  ///   overlap and so falls back to checking at run time. A slab is bumped by
-  ///   one caller at a time; nothing hands the allocator to itself.
-  @exclusivity(unchecked)
+  /// - pointer: Points to the next unused address in the last slab.
+  /// - end: Points to the end address of the last slab.
+  /// 'nil' if there is no slab yet.
   @usableFromInline
   var current:
     (
@@ -43,27 +110,29 @@ public final class BumpPtrAllocator {
       end: UnsafeMutableRawPointer
     )?
   private var customSizeSlabs: [Slab]
-  @exclusivity(unchecked)
   @usableFromInline
   var _totalBytesAllocated: Int
 
-  /// Construct a new ``BumpPtrAllocator``.
-  public init(initialSlabSize: Int) {
+  init(initialSlabSize: Int) {
     self.initialSlabSize = initialSlabSize
+    firstSlab = nil
     slabs = []
     current = nil
     customSizeSlabs = []
     _totalBytesAllocated = 0
   }
 
-  deinit {
-    /// Deallocate all memory.
+  /// Deallocate all memory.
+  mutating func deallocateAll() {
+    firstSlab?.deallocate()
+    firstSlab = nil
     while let slab = slabs.popLast() {
       slab.deallocate()
     }
     while let slab = customSizeSlabs.popLast() {
       slab.deallocate()
     }
+    current = nil
   }
 
   /// Calculate the size of the slab at the index.
@@ -72,20 +141,24 @@ public final class BumpPtrAllocator {
     return self.initialSlabSize * (1 << min(30, index / Self.GROWTH_DELAY))
   }
 
-  private func startNewSlab() {
-    let newSlabSize = self.slabSize(at: slabs.count)
+  private mutating func startNewSlab() {
+    let newSlabSize = self.slabSize(at: firstSlab == nil ? 0 : slabs.count + 1)
     let newSlab = Slab.allocate(
       byteCount: newSlabSize,
       alignment: Self.SLAB_ALIGNMENT
     )
     let pointer = newSlab.baseAddress!
     current = (pointer, pointer.advanced(by: newSlabSize))
-    slabs.append(newSlab)
+    if firstSlab == nil {
+      firstSlab = newSlab
+    } else {
+      slabs.append(newSlab)
+    }
   }
 
   /// Allocate 'byteCount' of memory from the current slab if available.
   @inlinable
-  func allocateFromCurrentSlab(
+  mutating func allocateFromCurrentSlab(
     _ byteCount: Int,
     _ alignment: Int
   ) -> UnsafeMutableRawBufferPointer? {
@@ -93,7 +166,9 @@ public final class BumpPtrAllocator {
       return nil
     }
 
-    let aligned = current.pointer.alignedUp(toMultipleOf: alignment)
+    // `alignedUp(toMultipleOf:)`, which is SPI and so cannot be called here.
+    let mask = UInt(alignment) &- 1
+    let aligned = UnsafeMutableRawPointer(bitPattern: (UInt(bitPattern: current.pointer) &+ mask) & ~mask)!
     guard byteCount <= aligned.distance(to: current.end) else {
       return nil
     }
@@ -105,14 +180,12 @@ public final class BumpPtrAllocator {
 
   /// Allocate 'byteCount' of memory.
   ///
-  /// The returned buffer is not bound to any types, nor initialized.
-  /// Clients should never call `deallocate()` on the returned buffer.
   /// - Important: `@inlinable` because the bump — an align, a compare and an add
   ///   — is called from other modules, where it would otherwise be a call that
   ///   cannot fold the byte count and alignment its caller passes as constants.
   ///   Only that path is inlined; needing a slab is left out of line.
   @inlinable
-  public func allocate(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
+  mutating func allocate(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
 
     assert(alignment <= Self.SLAB_ALIGNMENT)
     guard byteCount > 0 else {
@@ -132,7 +205,7 @@ public final class BumpPtrAllocator {
 
   /// Allocate `byteCount` of memory when the current slab cannot satisfy it.
   @usableFromInline
-  func allocateFromNewSlab(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
+  mutating func allocateFromNewSlab(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
     // If the size is too big, allocate a dedicated slab for it.
     if byteCount >= self.initialSlabSize {
       let customSlab = Slab.allocate(
@@ -152,14 +225,8 @@ public final class BumpPtrAllocator {
   }
 
   /// Allocate a chunk of bound memory of `MemoryLayout<T>.stride * count'.
-  ///
-  /// The returned buffer is bound to the type, but not initialized.
-  /// Clients should never call `deallocate()` on the returned buffer.
-  /// In general, using ``BumpPtrAllocator`` for placing non-trivial values (e.g.
-  /// class instances, existentials, etc.) is strongly discouraged because they
-  /// are not automatically deinitialized.
   @inlinable
-  public func allocate<T>(_: T.Type, count: Int) -> UnsafeMutableBufferPointer<T> {
+  mutating func allocate<T>(_: T.Type, count: Int) -> UnsafeMutableBufferPointer<T> {
     let allocated = allocate(
       byteCount: MemoryLayout<T>.stride * count,
       alignment: MemoryLayout<T>.alignment
@@ -168,32 +235,24 @@ public final class BumpPtrAllocator {
   }
 
   /// Check if the address is managed by this allocator.
-  public func contains(address: UnsafeRawPointer) -> Bool {
+  func contains(address: UnsafeRawPointer) -> Bool {
     func test(_ slab: Slab) -> Bool {
       UnsafeRawPointer(slab.baseAddress!) <= address && address < UnsafeRawPointer(slab.baseAddress!) + slab.count
     }
-    return slabs.contains(where: test(_:)) || customSizeSlabs.contains(where: test(_:))
+    return firstSlab.map(test(_:)) ?? false || slabs.contains(where: test(_:))
+      || customSizeSlabs.contains(where: test(_:))
   }
 
   /// Estimated total memory size this allocator itself is consuming.
-  ///
-  /// This is always bigger than or equal to `totalByteSizeAllocated`.
-  public var totalMemorySize: Int {
+  var totalMemorySize: Int {
     var size = 0
     /// Slab sizes.
+    size += firstSlab?.count ?? 0
     size = slabs.reduce(size, { $0 + $1.count })
     size = customSizeSlabs.reduce(size, { $0 + $1.count })
     /// And the size of slab storage.
     size += MemoryLayout<Slab>.stride * (slabs.capacity + customSizeSlabs.capacity)
     return size
-  }
-
-  /// Total number of bytes allocated to the clients.
-  ///
-  /// This allocator is wasting `totalMemorySize - totalByteSizeAllocated` bytes
-  /// of memory.
-  public var totalByteSizeAllocated: Int {
-    _totalBytesAllocated
   }
 }
 
