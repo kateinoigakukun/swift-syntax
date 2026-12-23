@@ -17,6 +17,12 @@ internal import SwiftOperators
 internal import SwiftSyntax
 internal import SwiftSyntaxMacros
 
+#if RESILIENT_LIBRARIES
+@_implementationOnly private import _SwiftSyntaxCShims
+#else
+private import _SwiftSyntaxCShims
+#endif
+
 /// Caching parser for PluginMessage.Syntax
 class ParsedSyntaxRegistry {
   struct Key: Hashable {
@@ -24,6 +30,59 @@ class ParsedSyntaxRegistry {
     let kind: PluginMessage.Syntax.Kind
     let swiftVersion: Parser.SwiftVersion
     let languageFeatures: Parser.LanguageFeatures
+
+    /// A hash of the bytes of `source`, computed once: the cache hashes a key
+    /// up to four times for a miss, and sources are often long.
+    let sourceHash: Int
+
+    init(
+      source: String,
+      kind: PluginMessage.Syntax.Kind,
+      swiftVersion: Parser.SwiftVersion,
+      languageFeatures: Parser.LanguageFeatures
+    ) {
+      var source = source
+      var hasher = Hasher()
+      source.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+      self.sourceHash = hasher.finalize()
+      self.source = source
+      self.kind = kind
+      self.swiftVersion = swiftVersion
+      self.languageFeatures = languageFeatures
+    }
+
+    // Compare and hash the source as bytes. `String` hashing and comparison
+    // normalize non-ASCII text, which is slow for long sources, and a source
+    // is only parsed the same way if its bytes are the same anyway.
+
+    static func == (lhs: Key, rhs: Key) -> Bool {
+      guard lhs.sourceHash == rhs.sourceHash, lhs.kind == rhs.kind, lhs.swiftVersion == rhs.swiftVersion,
+        lhs.languageFeatures == rhs.languageFeatures
+      else {
+        return false
+      }
+      var lhsSource = lhs.source
+      var rhsSource = rhs.source
+      return lhsSource.withUTF8 { lhsBytes in
+        rhsSource.withUTF8 { rhsBytes in
+          guard lhsBytes.count == rhsBytes.count else {
+            return false
+          }
+          guard let lhsBase = lhsBytes.baseAddress, let rhsBase = rhsBytes.baseAddress else {
+            // If either `baseAddress` is `nil`, both are empty.
+            return true
+          }
+          return memcmp(lhsBase, rhsBase, lhsBytes.count) == 0
+        }
+      }
+    }
+
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(sourceHash)
+      hasher.combine(kind)
+      hasher.combine(swiftVersion)
+      hasher.combine(languageFeatures)
+    }
   }
 
   private var storage: LRUCache<Key, Syntax>
@@ -112,17 +171,59 @@ class SourceManager {
 
     let node: Syntax
     let location: Location
+    /// The source `node` was parsed from. Parsing preserves the text, so it's
+    /// the text of `node`.
+    let source: String
 
-    init(node: Syntax, location: Location) {
+    init(node: Syntax, location: Location, source: String) {
       self.node = node
       self.location = location
+      self.source = source
     }
 
-    /// Location converter to get line/column in the node.
-    lazy var locationConverter: SourceLocationConverter = .init(
-      fileName: self.location.fileName,
-      tree: self.node
-    )
+    /// The UTF-8 offset after every line break in `source`.
+    ///
+    /// Line breaks are `\n`, `\r` and `\r\n`, as for `SourceLocationConverter`.
+    /// This scans the text once instead of walking the syntax tree and
+    /// copying its text, which is all `SourceLocationConverter` needs here.
+    lazy var lineEnds: [Int] = {
+      var source = source
+      return source.withUTF8 { bytes in
+        var lineEnds: [Int] = []
+        var index = 0
+        let count = bytes.count
+        while index < count {
+          let byte = bytes[index]
+          index += 1
+          if byte == UInt8(ascii: "\n") {
+            lineEnds.append(index)
+          } else if byte == UInt8(ascii: "\r") {
+            if index < count && bytes[index] == UInt8(ascii: "\n") {
+              index += 1
+            }
+            lineEnds.append(index)
+          }
+        }
+        return lineEnds
+      }
+    }()
+
+    /// The 1-based physical line and UTF-8 column of `offset` in `source`.
+    func lineAndColumn(of offset: Int) -> (line: Int, column: Int) {
+      // The number of line ends at or before `offset`.
+      var low = 0
+      var high = lineEnds.count
+      while low < high {
+        let mid = (low + high) / 2
+        if lineEnds[mid] <= offset {
+          low = mid + 1
+        } else {
+          high = mid
+        }
+      }
+      let lineStart = low == 0 ? 0 : lineEnds[low - 1]
+      return (low + 1, offset - lineStart + 1)
+    }
   }
 
   struct SourcePosition {
@@ -173,7 +274,7 @@ class SourceManager {
       fileName: syntaxInfo.location.fileName
     )
 
-    knownSourceSyntax[node.id] = KnownSourceSyntax(node: node, location: location)
+    knownSourceSyntax[node.id] = KnownSourceSyntax(node: node, location: location, source: syntaxInfo.source)
 
     return node
   }
@@ -242,8 +343,14 @@ class SourceManager {
     #endif
     }
 
-    let localPosition = node.position(at: kind)
-    let localLocation = base.locationConverter.location(for: localPosition)
+    // Clamp the position to the tree, as `SourceLocationConverter` does.
+    let localPosition = max(base.node.position, min(node.position(at: kind), base.node.endPosition))
+    let localLineAndColumn = base.lineAndColumn(of: localPosition.utf8Offset)
+    let localLocation = (
+      line: localLineAndColumn.line,
+      column: localLineAndColumn.column,
+      offset: localPosition.utf8Offset
+    )
 
     let positionOffset = base.location.offset
     // NOTE '- 1' because base.location.{line|column} are 1-based.
