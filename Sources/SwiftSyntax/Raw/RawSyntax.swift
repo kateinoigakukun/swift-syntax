@@ -725,9 +725,45 @@ extension RawSyntax {
         arena: arena
       )
     case .layout(let layoutView):
-      for (index, child) in layoutView.children.enumerated().reversed() {
-        if let replaced = child?.withTrailingTrivia(trailingTrivia, arena: arena) {
+      // Walk the indices backwards rather than reversing `enumerated()`, which
+      // would copy the children into an array.
+      let children = layoutView.children
+      for index in children.indices.reversed() {
+        if let replaced = children[index]?.withTrailingTrivia(trailingTrivia, arena: arena) {
           return layoutView.replacingChild(at: index, with: replaced, arena: arena)
+        }
+      }
+      return nil
+    }
+  }
+
+  /// The token whose leading trivia `withLeadingTrivia(_:arena:)` replaces:
+  /// the first token in this tree, present or missing.
+  var firstTokenForTrivia: RawSyntax? {
+    switch view {
+    case .token:
+      return self
+    case .layout(let layoutView):
+      for child in layoutView.children {
+        if let token = child?.firstTokenForTrivia {
+          return token
+        }
+      }
+      return nil
+    }
+  }
+
+  /// The token whose trailing trivia `withTrailingTrivia(_:arena:)` replaces:
+  /// the last token in this tree, present or missing.
+  var lastTokenForTrivia: RawSyntax? {
+    switch view {
+    case .token:
+      return self
+    case .layout(let layoutView):
+      let children = layoutView.children
+      for index in children.indices.reversed() {
+        if let token = children[index]?.lastTokenForTrivia {
+          return token
         }
       }
       return nil

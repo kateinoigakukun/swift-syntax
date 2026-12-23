@@ -99,6 +99,38 @@ public struct RawSyntaxTokenView: Sendable {
     }
   }
 
+  /// Whether the token has no leading trivia pieces, determined without
+  /// forming them.
+  var hasNoLeadingTrivia: Bool {
+    switch raw.header {
+    case .smolParsedToken:
+      // Parsing empty trivia text gives no pieces, and parsing any other text
+      // gives at least one.
+      return raw.asSmolParsedToken.leadingTriviaText.isEmpty
+    case .parsedToken:
+      return raw.asParsedToken.leadingTriviaText.isEmpty
+    case .materializedToken:
+      return raw.asMaterializedToken.leadingTrivia.isEmpty
+    case .layout:
+      preconditionFailure("'hasNoLeadingTrivia' is called on non-token raw syntax")
+    }
+  }
+
+  /// Whether the token has no trailing trivia pieces, determined without
+  /// forming them.
+  var hasNoTrailingTrivia: Bool {
+    switch raw.header {
+    case .smolParsedToken:
+      return raw.asSmolParsedToken.trailingTriviaText.isEmpty
+    case .parsedToken:
+      return raw.asParsedToken.trailingTriviaText.isEmpty
+    case .materializedToken:
+      return raw.asMaterializedToken.trailingTrivia.isEmpty
+    case .layout:
+      preconditionFailure("'hasNoTrailingTrivia' is called on non-token raw syntax")
+    }
+  }
+
   @_spi(RawSyntax)
   public var leadingRawTriviaPieces: [RawTriviaPiece] {
     switch raw.header {
