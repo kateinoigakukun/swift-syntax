@@ -61,9 +61,9 @@ extension CompilerPlugin {
     let qualifedName = "\(moduleName).\(typeName)"
 
     for type in providingMacros {
-      // FIXME: Is `String(reflecting:)` stable?
+      // FIXME: Is `_typeName(_:qualified:)` stable?
       // Getting the module name and type name should be more robust.
-      let name = String(reflecting: type)
+      let name = qualifiedName(of: type)
       if name == qualifedName {
         return type
       }
@@ -82,6 +82,13 @@ extension CompilerPlugin {
   }
 }
 
+/// The name of `type` qualified with its module, as `String(reflecting:)`
+/// prints it, without looking up the conformances `String(reflecting:)` checks
+/// for, which is slow the first time.
+private func qualifiedName(of type: Macro.Type) -> String {
+  return _typeName(type, qualified: true)
+}
+
 struct CompilerPluginError: Error, CustomStringConvertible {
   var description: String
   init(message: String) {
@@ -91,11 +98,27 @@ struct CompilerPluginError: Error, CustomStringConvertible {
 
 struct MacroProviderAdapter<Plugin: CompilerPlugin>: PluginProvider {
   let plugin: Plugin
+  /// The macros of `plugin` by their qualified names, so a request doesn't
+  /// have to compute the name of every macro the plugin provides.
+  private let macrosByQualifiedName: [String: Macro.Type]
+
   init(plugin: Plugin) {
     self.plugin = plugin
+    var macros: [String: Macro.Type] = [:]
+    for type in plugin.providingMacros {
+      let name = qualifiedName(of: type)
+      if macros[name] == nil {
+        macros[name] = type
+      }
+    }
+    self.macrosByQualifiedName = macros
   }
+
   func resolveMacro(moduleName: String, typeName: String) throws -> Macro.Type {
-    try plugin.resolveMacro(moduleName: moduleName, typeName: typeName)
+    if let type = macrosByQualifiedName["\(moduleName).\(typeName)"] {
+      return type
+    }
+    return try plugin.resolveMacro(moduleName: moduleName, typeName: typeName)
   }
 }
 
