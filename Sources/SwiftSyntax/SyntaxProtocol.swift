@@ -556,8 +556,25 @@ extension SyntaxProtocol {
   ///
   /// The trimmed node is detached from its parent.
   public var trimmed: Self {
-    // TODO: Should only need one new node here
-    return self.detached.with(\.leadingTrivia, []).with(\.trailingTrivia, [])
+    // Replace both trivia in the raw tree, so only one new tree is created.
+    return withExtendedLifetime(self) {
+      var raw = self.raw
+      // A token whose trivia is already empty doesn't need replacing, which
+      // would copy every node on the way to it.
+      let trimLeading = raw.firstTokenForTrivia?.tokenView?.hasNoLeadingTrivia == false
+      let trimTrailing = raw.lastTokenForTrivia?.tokenView?.hasNoTrailingTrivia == false
+      guard trimLeading || trimTrailing else {
+        return self.detached
+      }
+      let arena = RawSyntaxArena()
+      if trimLeading, let replaced = raw.withLeadingTrivia([], arena: arena) {
+        raw = replaced
+      }
+      if trimTrailing, let replaced = raw.withTrailingTrivia([], arena: arena) {
+        raw = replaced
+      }
+      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    }
   }
 
   /// A copy of this node with pieces that match `matching` trimmed from the
