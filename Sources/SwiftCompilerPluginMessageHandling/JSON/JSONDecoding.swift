@@ -292,9 +292,21 @@ private struct JSONScanner {
     map.record(.falseKeyword)
   }
 
-  mutating func scanString(start: Cursor) throws {
+  mutating func scanString(start: Cursor, mayBeCached: Bool = false) throws {
     ptr = start
     try expect(ascii: "\"")
+
+    // A long string with escapes that was seen in a previous message, like the
+    // build configuration the compiler sends with every request, is recognized
+    // without scanning it byte by byte.
+    if mayBeCached, endPtr - ptr > JSONEscapedStringCache.minimumCount,
+      let count = JSONEscapedStringCache.shared.matchingCount(at: ptr, end: endPtr)
+    {
+      ptr += count
+      try expect(ascii: "\"")
+      map.record(.string, range: (start + 1)..<(ptr - 1))
+      return
+    }
 
     var hasEscape = false
     var hasNonASCII = false
@@ -537,7 +549,7 @@ private struct JSONScanner {
     case UInt8(ascii: "f"):
       try scanFalse()
     case UInt8(ascii: "\""):
-      try scanString(start: start)
+      try scanString(start: start, mayBeCached: true)
     case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"):
       try scanNumber(start: start)
     case UInt8(ascii: "{"):
@@ -551,6 +563,7 @@ private struct JSONScanner {
   }
 
   static func scan(buffer: UnsafeBufferPointer<UInt8>) throws -> JSONMap {
+    JSONEscapedStringCache.shared.beginScan()
     var scanner = JSONScanner(buffer: buffer)
     try scanner.scanValue()
     if scanner.hasData {
@@ -613,6 +626,134 @@ extension JSONMapValue {
 }
 
 // MARK: Scalar values
+
+/// Remembers the last long JSON string with escape sequences that was decoded.
+///
+/// The compiler sends the same build configuration, a JSON document encoded as
+/// a JSON string, with every macro expansion request. Remembering it lets the
+/// scanner skip it with one comparison and the decoder return the same
+/// `String` without unescaping it again. Newer compilers encode the sets in
+/// the configuration in a different order every time, so the scanner also
+/// recognizes the remembered configuration with its sets in another order, as
+/// escaped in the request, and the decoder then returns the remembered
+/// `String`, which is the same configuration. This stops remembering other
+/// strings when they don't repeat.
+private final class JSONEscapedStringCache: @unchecked Sendable {
+  /// Strings shorter than this are not worth remembering.
+  static let minimumCount = 1024
+
+  static let shared = JSONEscapedStringCache()
+
+  private let mutex = PlatformMutex.create()
+  /// The source bytes, without the surrounding quotes, followed by a '"'.
+  private var source: UnsafeMutableBufferPointer<UInt8>? = nil
+  private var decoded: String = ""
+  /// The last stored string that is a build configuration, which is
+  /// remembered apart from `source`, since other long strings, like the source
+  /// code of a macro expansion, come and go between configurations.
+  private var configuration: (matcher: BuildConfigurationMatcher, decoded: String)? = nil
+  /// The bytes the scanner of the current message recognized with the matcher
+  /// of `configuration`, and the string the decoder returns for them.
+  private var reorderedMatch: (start: UnsafePointer<UInt8>, count: Int, decoded: String)? = nil
+  /// The number of strings stored since the last hit of `source`. Older
+  /// compilers send the same build configuration every time, and newer ones
+  /// in a different order, so this stops storing other strings once storing
+  /// doesn't pay off.
+  private var storesWithoutHit = 0
+  private static let maximumStoresWithoutHit = 4
+
+  private func withLock<R>(_ body: () -> R) -> R {
+    mutex.lock()
+    defer { mutex.unlock() }
+    return body()
+  }
+
+  /// Called when the scanning of a message begins.
+  func beginScan() {
+    withLock {
+      reorderedMatch = nil
+    }
+  }
+
+  /// If the bytes at `start` are the remembered source followed by a '"',
+  /// returns the number of bytes before that '"'. Also if they are the
+  /// remembered build configuration with its sets in another order, which the
+  /// decoder then returns the remembered `String` for.
+  func matchingCount(at start: UnsafePointer<UInt8>, end: UnsafePointer<UInt8>) -> Int? {
+    return withLock {
+      // 'source' includes the closing quote.
+      if let source, let base = source.baseAddress, end - start >= source.count,
+        start.pointee == base.pointee, memcmp(start, base, source.count) == 0
+      {
+        storesWithoutHit = 0
+        return source.count - 1
+      }
+      guard let configuration,
+        let count = configuration.matcher.matchingCount(
+          atStartOf: UnsafeBufferPointer(start: start, count: end - start)
+        ),
+        count < end - start, start[count] == UInt8(ascii: "\"")
+      else {
+        return nil
+      }
+      reorderedMatch = (start, count, configuration.decoded)
+      return count
+    }
+  }
+
+  func lookup(_ bytes: UnsafeBufferPointer<UInt8>) -> String? {
+    return withLock {
+      if let reorderedMatch, reorderedMatch.start == bytes.baseAddress, reorderedMatch.count == bytes.count {
+        self.reorderedMatch = nil
+        return reorderedMatch.decoded
+      }
+      guard let source, source.count - 1 == bytes.count,
+        memcmp(bytes.baseAddress!, source.baseAddress!, bytes.count) == 0
+      else {
+        return nil
+      }
+      storesWithoutHit = 0
+      return decoded
+    }
+  }
+
+  func store(_ bytes: UnsafeBufferPointer<UInt8>, _ string: String) {
+    // Only a JSON object can be a build configuration.
+    if bytes.starts(with: [UInt8(ascii: "{"), UInt8(ascii: "\\"), UInt8(ascii: "\"")]),
+      let matcher = BuildConfigurationMatcher(json: bytes, escaped: true)
+    {
+      withLock {
+        configuration = (matcher, string)
+      }
+    }
+    let isWorthStoring = withLock {
+      guard storesWithoutHit < Self.maximumStoresWithoutHit else {
+        return false
+      }
+      storesWithoutHit += 1
+      if storesWithoutHit == Self.maximumStoresWithoutHit {
+        // Forget the last string too, so that looking it up is free.
+        source?.deallocate()
+        source = nil
+        decoded = ""
+        return false
+      }
+      return true
+    }
+    guard isWorthStoring else {
+      return
+    }
+    let copy = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: bytes.count + 1)
+    _ = copy.initialize(from: bytes)
+    copy[bytes.count] = UInt8(ascii: "\"")
+    withLock {
+      source?.deallocate()
+      source = copy
+      decoded = string
+    }
+  }
+}
+
 private enum _JSONStringParser {
   /// Decode a non-escaped string value from the buffer.
   @inline(__always)
@@ -629,6 +770,22 @@ private enum _JSONStringParser {
   static func decodeStringWithEscapes(source: UnsafeBufferPointer<UInt8>) -> String? {
     // JSON string with escape sequences must be 2 bytes or longer.
     assert(!source.isEmpty)
+
+    let cache = JSONEscapedStringCache.shared
+    guard source.count >= JSONEscapedStringCache.minimumCount else {
+      return decodeStringWithEscapesUncached(source: source)
+    }
+    if let cached = cache.lookup(source) {
+      return cached
+    }
+    let decoded = decodeStringWithEscapesUncached(source: source)
+    if let decoded {
+      cache.store(source, decoded)
+    }
+    return decoded
+  }
+
+  private static func decodeStringWithEscapesUncached(source: UnsafeBufferPointer<UInt8>) -> String? {
 
     // Decode 'source' UTF-8 JSON string literal into the uninitialized
     // UTF-8 buffer. Upon error, return 0 and make an empty string.

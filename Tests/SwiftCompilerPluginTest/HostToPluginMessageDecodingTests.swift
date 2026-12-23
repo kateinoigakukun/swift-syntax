@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(PluginMessage) import SwiftCompilerPluginMessageHandling
+@_spi(PluginMessage) @testable import SwiftCompilerPluginMessageHandling
 import XCTest
 
 /// Macro expansion requests are decoded by a dedicated fast path. Decoding the
@@ -70,5 +70,60 @@ final class HostToPluginMessageDecodingTests: XCTestCase {
     )
     var invalid = #"{"expandAttachedMacro":{"macro":\#(macro),"macroRole":"unknownRole","discriminator":"d","attributeSyntax":\#(attribute),"declSyntax":\#(syntax)}}"#
     XCTAssertThrowsError(try invalid.withUTF8 { try JSON.decode(HostToPluginMessage.self, from: $0) })
+  }
+
+  private func staticBuildConfiguration(of message: HostToPluginMessage) -> String? {
+    switch message {
+    case .expandAttachedMacro(_, _, _, _, _, _, _, _, _, let configuration),
+      .expandFreestandingMacro(_, _, _, _, _, let configuration):
+      return configuration
+    default:
+      return nil
+    }
+  }
+
+  /// A large configuration is remembered across messages; one with its sets in
+  /// another order may decode to the remembered string, which must still be
+  /// the same configuration.
+  func testReorderedBuildConfigurations() throws {
+    let features = (0..<100).map { #"\"Feature\#($0)\""# }
+    var messageCount = 0
+    func message(_ features: [String], pointerWidth: Int = 64) -> String {
+      let configuration = #"{\"features\":[\#(features.joined(separator: ","))],\"pointerWidth\":\#(pointerWidth)}"#
+      // A long source with escapes, which differs in every message, is decoded
+      // before the configuration.
+      messageCount += 1
+      let source = String(repeating: #"let x = \"y\"\n"#, count: 100) + "\(messageCount)"
+      let syntax = #"{"kind":"expression","source":"\#(source)","location":{"fileID":"M/f.swift","fileName":"/tmp/f.swift","offset":10,"line":2,"column":3}}"#
+      return #"{"expandFreestandingMacro":{"macro":\#(macro),"discriminator":"d","syntax":\#(syntax),"staticBuildConfiguration":"\#(configuration)"}}"#
+    }
+    func key(_ json: String) -> String? {
+      var json = json
+      return json.withUTF8 { canonicalBuildConfigurationKey($0) }.map { String(decoding: $0, as: UTF8.self) }
+    }
+    let messages = [
+      message(features),
+      message(features),
+      message(features.reversed()),
+      message(features.reversed(), pointerWidth: 32),
+      message(Array(features.dropFirst())),
+      message(Array(features[50...] + features[..<50])),
+      message(features),
+    ]
+    var decodedConfigurations: [String] = []
+    for json in messages {
+      var json = json
+      let decoded = try json.withUTF8 { try JSON.decode(HostToPluginMessage.self, from: $0) }
+      var arrayJSON = "[\(json)]"
+      let expected = try arrayJSON.withUTF8 { try JSON.decode([HostToPluginMessage].self, from: $0) }
+      let configuration = try XCTUnwrap(staticBuildConfiguration(of: decoded))
+      let expectedConfiguration = try XCTUnwrap(staticBuildConfiguration(of: expected[0]))
+      XCTAssertNotNil(key(expectedConfiguration))
+      XCTAssertEqual(key(configuration), key(expectedConfiguration))
+      decodedConfigurations.append(configuration)
+    }
+    // The reordered configuration decodes to the remembered one.
+    XCTAssertEqual(decodedConfigurations[2], decodedConfigurations[0])
+    XCTAssertNotEqual(decodedConfigurations[3], decodedConfigurations[0])
   }
 }
