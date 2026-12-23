@@ -13,7 +13,13 @@
 internal import SwiftDiagnostics
 @_spi(RawSyntax) public import SwiftParser
 internal import SwiftParserDiagnostics
-internal import SwiftSyntax
+@_spi(RawSyntax) internal import SwiftSyntax
+
+#if RESILIENT_LIBRARIES
+@_implementationOnly private import _SwiftSyntaxCShims
+#else
+private import _SwiftSyntaxCShims
+#endif
 
 // Don't introduce a dependency on OSLog when building SwiftSyntax using CMake
 // for the compiler.
@@ -71,11 +77,116 @@ extension SyntaxParseable {
   ///              syntax tree. If the syntax tree is not valid, a fault will
   ///              be logged using OSLog on Darwin platforms.
   public init(stringInterpolation: SyntaxStringInterpolation) {
-    self = stringInterpolation.sourceText.withUnsafeBufferPointer { buffer in
-      Parser.withParser(source: buffer) { Self.parse(from: &$0) }
+    let source = stringInterpolation.sourceText
+    let cache = InterpolatedSyntaxCache.shared
+    let key = InterpolatedSyntaxCache.Key(type: Self.self, source: source)
+    if let key, let cached = cache.lookup(key) {
+      self = cached.copyingRoot().cast(Self.self)
+    } else {
+      self = source.withUnsafeBufferPointer { buffer in
+        Parser.withParser(source: buffer) { Self.parse(from: &$0) }
+      }
+      if let key, !self.hasError, self.raw.layoutView != nil {
+        cache.store(Syntax(self), for: key)
+      }
     }
     if self.hasError {
       self.logStringInterpolationParsingError()
+    }
+  }
+}
+
+extension Syntax {
+  /// A tree with a new root node that has the children of this one, so that
+  /// its nodes have their own `SyntaxIdentifier`s.
+  fileprivate func copyingRoot() -> Syntax {
+    let layout = raw.layoutView!
+    let arena = RawSyntaxArena()
+    return Syntax(raw: layout.replacingLayout(with: layout.children, arena: arena), rawNodeArena: arena)
+  }
+}
+
+/// Remembers the trees parsed from the source text of string interpolations.
+///
+/// Macros build much of their expansions from the same small templates, often
+/// with the same interpolated text, and parsing the same text as the same type
+/// gives the same tree every time, so the tree parsed before is used again. It
+/// gets a new root, so that it is a tree of its own, as if parsed again, with
+/// its own `SyntaxIdentifier`s; the rest of it is shared, which is not
+/// observable, since syntax nodes are immutable.
+///
+/// Only trees without errors are remembered, so that each parse that has an
+/// error still logs it.
+private final class InterpolatedSyntaxCache: @unchecked Sendable {
+  struct Key: Hashable {
+    let type: ObjectIdentifier
+    let source: [UInt8]
+    /// A hash of `source`, computed once.
+    let sourceHash: Int
+
+    /// Returns `nil` for a source that isn't worth remembering.
+    init?(type: any SyntaxProtocol.Type, source: [UInt8]) {
+      guard source.count <= InterpolatedSyntaxCache.maximumSourceCount else {
+        return nil
+      }
+      self.type = ObjectIdentifier(type)
+      self.source = source
+      self.sourceHash = source.withUnsafeBytes { Self.hash($0) }
+    }
+
+    /// A hash of the bytes a word at a time, which is much cheaper than
+    /// `Hasher` for a few hundred bytes.
+    private static func hash(_ bytes: UnsafeRawBufferPointer) -> Int {
+      var h: UInt64 = 0xcbf2_9ce4_8422_2325
+      var i = 0
+      while i &+ 8 <= bytes.count {
+        h = (h ^ bytes.loadUnaligned(fromByteOffset: i, as: UInt64.self)) &* 0x0000_0100_0000_01b3
+        h ^= h &>> 29
+        i &+= 8
+      }
+      while i < bytes.count {
+        h = (h ^ UInt64(bytes[i])) &* 0x0000_0100_0000_01b3
+        i &+= 1
+      }
+      return Int(truncatingIfNeeded: h ^ UInt64(bytes.count))
+    }
+
+    static func == (lhs: Key, rhs: Key) -> Bool {
+      return lhs.sourceHash == rhs.sourceHash && lhs.type == rhs.type && lhs.source == rhs.source
+    }
+
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(sourceHash)
+    }
+  }
+
+  static let shared = InterpolatedSyntaxCache()
+
+  /// Longer sources are rarely the same twice.
+  static let maximumSourceCount = 1024
+  /// The total number of bytes of the remembered sources, after which the
+  /// cache starts over, which bounds the memory the remembered trees keep.
+  static let maximumTotalSourceCount = 512 * 1024
+
+  private let mutex = PlatformMutex.create()
+  private var trees: [Key: Syntax] = [:]
+  private var totalSourceCount = 0
+
+  func lookup(_ key: Key) -> Syntax? {
+    mutex.lock()
+    defer { mutex.unlock() }
+    return trees[key]
+  }
+
+  func store(_ tree: Syntax, for key: Key) {
+    mutex.lock()
+    defer { mutex.unlock() }
+    if totalSourceCount + key.source.count > Self.maximumTotalSourceCount {
+      trees.removeAll()
+      totalSourceCount = 0
+    }
+    if trees.updateValue(tree, forKey: key) == nil {
+      totalSourceCount += key.source.count
     }
   }
 }

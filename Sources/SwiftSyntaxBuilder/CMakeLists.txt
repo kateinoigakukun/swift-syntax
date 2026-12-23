@@ -37,3 +37,7 @@ target_link_swift_syntax_libraries(SwiftSyntaxBuilder PUBLIC
   SwiftParserDiagnostics
   SwiftSyntax
   )
+
+target_link_swift_syntax_libraries(SwiftSyntaxBuilder PRIVATE
+  _SwiftSyntaxCShims
+  )

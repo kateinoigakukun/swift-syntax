@@ -295,7 +295,10 @@ let package = Package(
 
     .target(
       name: "SwiftSyntaxBuilder",
-      dependencies: ["SwiftBasicFormat", "SwiftParser", "SwiftDiagnostics", "SwiftParserDiagnostics", "SwiftSyntax"],
+      dependencies: [
+        "_SwiftSyntaxCShims", "SwiftBasicFormat", "SwiftParser", "SwiftDiagnostics", "SwiftParserDiagnostics",
+        "SwiftSyntax",
+      ],
       exclude: ["CMakeLists.txt"],
       swiftSettings: swiftSyntaxBuilderSwiftSettings
     ),
