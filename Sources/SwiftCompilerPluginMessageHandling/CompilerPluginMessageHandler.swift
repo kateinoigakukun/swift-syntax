@@ -173,9 +173,10 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   /// server, so this keeps more than the most recent one.
   let staticBuildConfigurationCache: LRUCache<String, DecodedBuildConfiguration>
 
-  /// The key and the result of the most recent static build configuration
-  /// lookup. The compiler sends the same configuration with every request.
-  private var lastStaticBuildConfiguration: (key: [UInt8], configuration: DecodedBuildConfiguration?)? = nil
+  /// The most recent static build configuration and its decoded result. The
+  /// compiler sends the same configuration with every request.
+  private var lastStaticBuildConfiguration:
+    (json: String, matcher: BuildConfigurationMatcher, configuration: DecodedBuildConfiguration?)? = nil
 
   /// Plugin host capability
   var hostCapability: HostCapability
@@ -193,12 +194,19 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
     guard var json else {
       return nil
     }
+    if let lastStaticBuildConfiguration {
+      // The JSON decoder returns the same string for a configuration it
+      // recognizes as the last one with its sets in another order, which this
+      // then tells apart without looking at its contents.
+      if json == lastStaticBuildConfiguration.json
+        || json.withUTF8({ lastStaticBuildConfiguration.matcher.matches($0) })
+      {
+        return lastStaticBuildConfiguration.configuration
+      }
+    }
     // The compiler encodes sets in no particular order, so look configurations
     // up by a key that doesn't depend on it.
     let key = json.withUTF8 { canonicalBuildConfigurationKey($0) } ?? Array(json.utf8)
-    if let lastStaticBuildConfiguration, lastStaticBuildConfiguration.key == key {
-      return lastStaticBuildConfiguration.configuration
-    }
     let cacheKey = String(decoding: key, as: UTF8.self)
     let decoded: DecodedBuildConfiguration?
     if let cached = staticBuildConfigurationCache[cacheKey] {
@@ -209,7 +217,11 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
       }.map(DecodedBuildConfiguration.init)
       staticBuildConfigurationCache[cacheKey] = decoded
     }
-    lastStaticBuildConfiguration = (key, decoded)
+    if let matcher = json.withUTF8({ BuildConfigurationMatcher(json: $0) }) {
+      lastStaticBuildConfiguration = (json, matcher, decoded)
+    } else {
+      lastStaticBuildConfiguration = nil
+    }
     return decoded
   }
 
