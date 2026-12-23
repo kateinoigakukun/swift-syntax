@@ -239,6 +239,20 @@ extension SyntaxProtocol {
     return childrenKeyPaths[Syntax(self).layoutIndexInParent]
   }
 
+  /// The kind of this node's parent and the index of this node in the parent's
+  /// layout, or `nil` if this node is the root.
+  ///
+  /// This identifies the same child as `keyPathInParent` but doesn't need to
+  /// instantiate any key paths.
+  @_spi(RawSyntax)
+  public var layoutSlotInParent: (parent: SyntaxKind, index: Int)? {
+    let node = Syntax(self)
+    guard let parent = node.parent else {
+      return nil
+    }
+    return (parent.raw.kind, node.layoutIndexInParent)
+  }
+
   @available(*, deprecated, message: "Use previousToken(viewMode:) instead")
   public var previousToken: TokenSyntax? {
     return self.previousToken(viewMode: .sourceAccurate)
