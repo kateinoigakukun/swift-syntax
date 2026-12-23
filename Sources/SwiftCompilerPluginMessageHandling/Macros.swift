@@ -55,13 +55,13 @@ extension PluginProviderMessageHandler {
     macro: PluginMessage.MacroReference,
     macroRole pluginMacroRole: PluginMessage.MacroRole?,
     discriminator: String,
-    staticBuildConfiguration: StaticBuildConfiguration?,
+    buildConfiguration: DecodedBuildConfiguration?,
     expandingSyntax: PluginMessage.Syntax,
     lexicalContext: [PluginMessage.Syntax]?
   ) -> PluginToHostMessage {
     let sourceManager = SourceManager(syntaxRegistry: syntaxRegistry)
-    let swiftVersion = staticBuildConfiguration?.parserSwiftVersion
-    let languageFeatures = staticBuildConfiguration?.parserLanguageFeatures
+    let swiftVersion = buildConfiguration?.swiftVersion
+    let languageFeatures = buildConfiguration?.languageFeatures
     let syntax = sourceManager.add(
       expandingSyntax,
       swiftVersion: swiftVersion,
@@ -80,7 +80,7 @@ extension PluginProviderMessageHandler {
         fallbackSyntax: syntax
       ),
       expansionDiscriminator: discriminator,
-      staticBuildConfiguration: staticBuildConfiguration
+      staticBuildConfiguration: buildConfiguration?.configuration
     )
 
     let expandedSource: String?
@@ -126,7 +126,7 @@ extension PluginProviderMessageHandler {
     macro: PluginMessage.MacroReference,
     macroRole: PluginMessage.MacroRole,
     discriminator: String,
-    staticBuildConfiguration: StaticBuildConfiguration?,
+    buildConfiguration: DecodedBuildConfiguration?,
     attributeSyntax: PluginMessage.Syntax,
     declSyntax: PluginMessage.Syntax,
     parentDeclSyntax: PluginMessage.Syntax?,
@@ -135,8 +135,8 @@ extension PluginProviderMessageHandler {
     lexicalContext: [PluginMessage.Syntax]?
   ) -> PluginToHostMessage {
     let sourceManager = SourceManager(syntaxRegistry: syntaxRegistry)
-    let swiftVersion = staticBuildConfiguration?.parserSwiftVersion
-    let languageFeatures = staticBuildConfiguration?.parserLanguageFeatures
+    let swiftVersion = buildConfiguration?.swiftVersion
+    let languageFeatures = buildConfiguration?.languageFeatures
 
     func addToSourceManager(_ syntax: PluginMessage.Syntax, foldOperators: Bool) -> Syntax {
       sourceManager.add(
@@ -172,7 +172,7 @@ extension PluginProviderMessageHandler {
         fallbackSyntax: declarationNode
       ),
       expansionDiscriminator: discriminator,
-      staticBuildConfiguration: staticBuildConfiguration
+      staticBuildConfiguration: buildConfiguration?.configuration
     )
 
     // TODO: Make this a 'String?' and remove non-'hasExpandMacroResult' branches.
