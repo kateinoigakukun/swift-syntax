@@ -19,6 +19,9 @@ public struct TriviaParser {
     if source.isEmpty { return [] }
 
     var pieces: [RawTriviaPiece] = []
+    // Most trivia has a few pieces. Reserving room for them avoids growing the
+    // array one piece at a time.
+    pieces.reserveCapacity(4)
     var cursor = Lexer.Cursor(
       input: UnsafeBufferPointer(start: source.baseAddress, count: source.count),
       isAtStartOfInput: true

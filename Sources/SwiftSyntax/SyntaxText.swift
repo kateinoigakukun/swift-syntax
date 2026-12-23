@@ -18,6 +18,8 @@ private import Glibc
 private import Bionic
 #elseif canImport(Musl)
 private import Musl
+#elseif canImport(WASILibc)
+private import WASILibc
 #endif
 
 /// Represent a string.
@@ -203,6 +205,12 @@ extension SyntaxText: Hashable {
     // optimized to a `cmp` or similar opcode if either operand is a short static
     // text. So the same-baseAddress shortcut doesn't give us a huge performance
     // boost even if they actually refer the same memory.
+    // Most comparisons, like matching a token against each keyword of the
+    // same length, fail at the first byte. Checking it first avoids calling
+    // `memcmp`, which is slow for short texts where it's not an intrinsic.
+    if lhs.count != 0 && lBase.pointee != rBase.pointee {
+      return false
+    }
     return compareMemory(lBase, rBase, lhs.count)
   }
 
@@ -288,6 +296,10 @@ private func compareMemory(
   return Glibc.memcmp(s1, s2, count) == 0
   #elseif canImport(Bionic)
   return Bionic.memcmp(s1, s2, count) == 0
+  #elseif canImport(Musl)
+  return Musl.memcmp(s1, s2, count) == 0
+  #elseif canImport(WASILibc)
+  return WASILibc.memcmp(s1, s2, count) == 0
   #else
   return UnsafeBufferPointer(start: s1, count: count)
     .elementsEqual(UnsafeBufferPointer(start: s2, count: count))
