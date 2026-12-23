@@ -31,18 +31,35 @@ struct IsFooSetMacro: ExpressionMacro {
   }
 }
 
+/// Expands to whether the macro expansion syntax was parsed with errors.
+struct HasSyntaxErrorMacro: ExpressionMacro {
+  static func expansion(
+    of node: some FreestandingMacroExpansionSyntax,
+    in context: some MacroExpansionContext
+  ) throws -> ExprSyntax {
+    return node.hasError ? "true" : "false"
+  }
+}
+
 struct IsFooSetPluginProvider: PluginProvider {
   func resolveMacro(moduleName: String, typeName: String) throws -> Macro.Type {
-    IsFooSetMacro.self
+    switch typeName {
+    case "HasSyntaxErrorMacro": return HasSyntaxErrorMacro.self
+    default: return IsFooSetMacro.self
+    }
   }
 
   func loadPluginLibrary(libraryPath: String, moduleName: String) throws {}
 }
 
 final class PluginMessageHandlerTests: XCTestCase {
-  private func staticBuildConfigurationJSON(customConditions: Set<String>) throws -> String {
+  private func staticBuildConfigurationJSON(
+    customConditions: Set<String> = [],
+    features: Set<String> = []
+  ) throws -> String {
     let configuration = StaticBuildConfiguration(
       customConditions: customConditions,
+      features: features,
       languageVersion: VersionTuple(6),
       compilerVersion: VersionTuple(6)
     )
@@ -53,14 +70,28 @@ final class PluginMessageHandlerTests: XCTestCase {
     with handler: PluginProviderMessageHandler<IsFooSetPluginProvider>,
     staticBuildConfiguration: String?
   ) -> String? {
+    return expand(
+      macro: .init(moduleName: "TestMacros", typeName: "IsFooSetMacro", name: "isFooSet"),
+      source: "#isFooSet",
+      with: handler,
+      staticBuildConfiguration: staticBuildConfiguration
+    )
+  }
+
+  private func expand(
+    macro: PluginMessage.MacroReference,
+    source: String,
+    with handler: PluginProviderMessageHandler<IsFooSetPluginProvider>,
+    staticBuildConfiguration: String?
+  ) -> String? {
     let response = handler.handleMessage(
       .expandFreestandingMacro(
-        macro: .init(moduleName: "TestMacros", typeName: "IsFooSetMacro", name: "isFooSet"),
+        macro: macro,
         macroRole: .expression,
         discriminator: "$s1",
         syntax: .init(
           kind: .expression,
-          source: "#isFooSet",
+          source: source,
           location: .init(fileID: "Test/test.swift", fileName: "test.swift", offset: 0, line: 1, column: 1)
         ),
         staticBuildConfiguration: staticBuildConfiguration
@@ -99,5 +130,26 @@ final class PluginMessageHandlerTests: XCTestCase {
     XCTAssertEqual(expandIsFooSet(with: handler, staticBuildConfiguration: "not json"), "nil")
     XCTAssertEqual(expandIsFooSet(with: handler, staticBuildConfiguration: withFoo), "true")
     XCTAssertEqual(expandIsFooSet(with: handler, staticBuildConfiguration: "not json"), "nil")
+  }
+
+  /// The expansion syntax is parsed with the language features of the build
+  /// configuration sent with each message.
+  func testExpansionSyntaxIsParsedWithLanguageFeaturesOfEachMessage() throws {
+    let handler = PluginProviderMessageHandler(provider: IsFooSetPluginProvider())
+    let withDoExpressions = try staticBuildConfigurationJSON(features: ["DoExpressions"])
+    let withoutDoExpressions = try staticBuildConfigurationJSON()
+
+    func hasSyntaxError(_ staticBuildConfiguration: String) -> String? {
+      return expand(
+        macro: .init(moduleName: "TestMacros", typeName: "HasSyntaxErrorMacro", name: "hasSyntaxError"),
+        source: "#hasSyntaxError(do { 1 })",
+        with: handler,
+        staticBuildConfiguration: staticBuildConfiguration
+      )
+    }
+
+    XCTAssertEqual(hasSyntaxError(withDoExpressions), "false")
+    XCTAssertEqual(hasSyntaxError(withoutDoExpressions), "true")
+    XCTAssertEqual(hasSyntaxError(withDoExpressions), "false")
   }
 }
