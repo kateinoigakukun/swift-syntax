@@ -68,45 +68,66 @@ public protocol ListBuilder {
 }
 
 extension ListBuilder {
+  @inlinable
   public static func buildBlock(_ components: Component...) -> Component {
-    components.flatMap { $0 }
+    if components.count == 1 {
+      return components[0]
+    }
+    var result: Component = []
+    result.reserveCapacity(components.reduce(0) { $0 + $1.count })
+    for component in components {
+      result.append(contentsOf: component)
+    }
+    return result
   }
+  @inlinable
   public static func buildExpression(_ expression: Expression) -> Component {
     [expression]
   }
+  @inlinable
   public static func buildExpression(_ expression: some Sequence<Expression>) -> Component {
     .init(expression)
   }
+  @inlinable
   @_disfavoredOverload
   public static func buildExpression(_ expression: FinalResult) -> Component {
     expression.map { $0 }
   }
+  @inlinable
   public static func buildOptional(_ component: Component?) -> Component {
     component ?? []
   }
+  @inlinable
   public static func buildEither(first component: Component) -> Component {
     component
   }
+  @inlinable
   public static func buildEither(second component: Component) -> Component {
     component
   }
+  @inlinable
   public static func buildArray(_ components: [Component]) -> Component {
     components.flatMap { $0 }
   }
+  @inlinable
   public static func buildLimitedAvailability(_ component: Component) -> Component {
     component
   }
+  @inlinable
   public static func buildFinalResult(_ component: Component) -> FinalResult {
     .init(component)
   }
 }
 
 extension ListBuilder where Expression: WithTrailingCommaSyntax {
+  @inlinable
   public static func buildFinalResult(_ component: Component) -> FinalResult {
-    .init(
-      component.enumerated().map { index, expression in
-        index < component.endIndex - 1 ? expression.ensuringTrailingComma() : expression
-      }
-    )
+    // A loop rather than `enumerated().map`, inlinable so that callers in
+    // other modules run it specialized for their element type.
+    var elements = component
+    for index in elements.indices.dropLast() where elements[index].trailingComma == nil {
+      elements[index].trailingComma = .commaToken()
+    }
+    return .init(elements)
   }
 }

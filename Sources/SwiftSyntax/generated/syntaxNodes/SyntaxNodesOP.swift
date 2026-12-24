@@ -67,20 +67,19 @@ public struct ObjCSelectorPieceSyntax: SyntaxProtocol, SyntaxHashable, _LeafSynt
       colon,
       unexpectedAfterColon
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeName?.raw,
-        name?.raw,
-        unexpectedBetweenNameAndColon?.raw,
-        colon?.raw,
-        unexpectedAfterColon?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.objCSelectorPiece,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeName?.raw)
+        layout.initializeElement(at: 1, to: name?.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenNameAndColon?.raw)
+        layout.initializeElement(at: 3, to: colon?.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterColon?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -205,24 +204,23 @@ public struct OperatorDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDeclS
       operatorPrecedenceAndTypes,
       unexpectedAfterOperatorPrecedenceAndTypes
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeFixitySpecifier?.raw,
-        fixitySpecifier.raw,
-        unexpectedBetweenFixitySpecifierAndOperatorKeyword?.raw,
-        operatorKeyword.raw,
-        unexpectedBetweenOperatorKeywordAndName?.raw,
-        name.raw,
-        unexpectedBetweenNameAndOperatorPrecedenceAndTypes?.raw,
-        operatorPrecedenceAndTypes?.raw,
-        unexpectedAfterOperatorPrecedenceAndTypes?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.operatorDecl,
-        from: layout,
+        count: 9,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeFixitySpecifier?.raw)
+        layout.initializeElement(at: 1, to: fixitySpecifier.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenFixitySpecifierAndOperatorKeyword?.raw)
+        layout.initializeElement(at: 3, to: operatorKeyword.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenOperatorKeywordAndName?.raw)
+        layout.initializeElement(at: 5, to: name.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenNameAndOperatorPrecedenceAndTypes?.raw)
+        layout.initializeElement(at: 7, to: operatorPrecedenceAndTypes?.raw)
+        layout.initializeElement(at: 8, to: unexpectedAfterOperatorPrecedenceAndTypes?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -392,20 +390,19 @@ public struct OperatorPrecedenceAndTypesSyntax: SyntaxProtocol, SyntaxHashable, 
       precedenceGroup,
       unexpectedAfterPrecedenceGroup
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeColon?.raw,
-        colon.raw,
-        unexpectedBetweenColonAndPrecedenceGroup?.raw,
-        precedenceGroup.raw,
-        unexpectedAfterPrecedenceGroup?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.operatorPrecedenceAndTypes,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeColon?.raw)
+        layout.initializeElement(at: 1, to: colon.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenColonAndPrecedenceGroup?.raw)
+        layout.initializeElement(at: 3, to: precedenceGroup.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterPrecedenceGroup?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -525,31 +522,30 @@ public struct OptionalBindingConditionSyntax: SyntaxProtocol, SyntaxHashable, _L
       unexpectedBeforeBindingSpecifier,
       bindingSpecifier,
       unexpectedBetweenBindingSpecifierAndPattern,
-      pattern,
+      Syntax(pattern),
       unexpectedBetweenPatternAndTypeAnnotation,
       typeAnnotation,
       unexpectedBetweenTypeAnnotationAndInitializer,
       initializer,
       unexpectedAfterInitializer
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeBindingSpecifier?.raw,
-        bindingSpecifier.raw,
-        unexpectedBetweenBindingSpecifierAndPattern?.raw,
-        pattern.raw,
-        unexpectedBetweenPatternAndTypeAnnotation?.raw,
-        typeAnnotation?.raw,
-        unexpectedBetweenTypeAnnotationAndInitializer?.raw,
-        initializer?.raw,
-        unexpectedAfterInitializer?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.optionalBindingCondition,
-        from: layout,
+        count: 9,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeBindingSpecifier?.raw)
+        layout.initializeElement(at: 1, to: bindingSpecifier.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenBindingSpecifierAndPattern?.raw)
+        layout.initializeElement(at: 3, to: pattern.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenPatternAndTypeAnnotation?.raw)
+        layout.initializeElement(at: 5, to: typeAnnotation?.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenTypeAnnotationAndInitializer?.raw)
+        layout.initializeElement(at: 7, to: initializer?.raw)
+        layout.initializeElement(at: 8, to: unexpectedAfterInitializer?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -698,25 +694,24 @@ public struct OptionalChainingExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _L
     // before they can be added as children of the new arena.
     self = withExtendedLifetime((RawSyntaxArena(), (
       unexpectedBeforeExpression,
-      expression,
+      Syntax(expression),
       unexpectedBetweenExpressionAndQuestionMark,
       questionMark,
       unexpectedAfterQuestionMark
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeExpression?.raw,
-        expression.raw,
-        unexpectedBetweenExpressionAndQuestionMark?.raw,
-        questionMark.raw,
-        unexpectedAfterQuestionMark?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.optionalChainingExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
+        layout.initializeElement(at: 1, to: expression.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenExpressionAndQuestionMark?.raw)
+        layout.initializeElement(at: 3, to: questionMark.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterQuestionMark?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -819,25 +814,24 @@ public struct OptionalTypeSyntax: TypeSyntaxProtocol, SyntaxHashable, _LeafTypeS
     // before they can be added as children of the new arena.
     self = withExtendedLifetime((RawSyntaxArena(), (
       unexpectedBeforeWrappedType,
-      wrappedType,
+      Syntax(wrappedType),
       unexpectedBetweenWrappedTypeAndQuestionMark,
       questionMark,
       unexpectedAfterQuestionMark
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeWrappedType?.raw,
-        wrappedType.raw,
-        unexpectedBetweenWrappedTypeAndQuestionMark?.raw,
-        questionMark.raw,
-        unexpectedAfterQuestionMark?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.optionalType,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeWrappedType?.raw)
+        layout.initializeElement(at: 1, to: wrappedType.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenWrappedTypeAndQuestionMark?.raw)
+        layout.initializeElement(at: 3, to: questionMark.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterQuestionMark?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -966,26 +960,25 @@ public struct OriginallyDefinedInAttributeArgumentsSyntax: SyntaxProtocol, Synta
       platforms,
       unexpectedAfterPlatforms
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeModuleLabel?.raw,
-        moduleLabel.raw,
-        unexpectedBetweenModuleLabelAndColon?.raw,
-        colon.raw,
-        unexpectedBetweenColonAndModuleName?.raw,
-        moduleName.raw,
-        unexpectedBetweenModuleNameAndComma?.raw,
-        comma.raw,
-        unexpectedBetweenCommaAndPlatforms?.raw,
-        platforms.raw,
-        unexpectedAfterPlatforms?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.originallyDefinedInAttributeArguments,
-        from: layout,
+        count: 11,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeModuleLabel?.raw)
+        layout.initializeElement(at: 1, to: moduleLabel.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenModuleLabelAndColon?.raw)
+        layout.initializeElement(at: 3, to: colon.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenColonAndModuleName?.raw)
+        layout.initializeElement(at: 5, to: moduleName.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenModuleNameAndComma?.raw)
+        layout.initializeElement(at: 7, to: comma.raw)
+        layout.initializeElement(at: 8, to: unexpectedBetweenCommaAndPlatforms?.raw)
+        layout.initializeElement(at: 9, to: platforms.raw)
+        layout.initializeElement(at: 10, to: unexpectedAfterPlatforms?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1185,23 +1178,22 @@ public struct PackElementExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _LeafEx
       unexpectedBeforeEachKeyword,
       eachKeyword,
       unexpectedBetweenEachKeywordAndPack,
-      pack,
+      Syntax(pack),
       unexpectedAfterPack
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeEachKeyword?.raw,
-        eachKeyword.raw,
-        unexpectedBetweenEachKeywordAndPack?.raw,
-        pack.raw,
-        unexpectedAfterPack?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.packElementExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeEachKeyword?.raw)
+        layout.initializeElement(at: 1, to: eachKeyword.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenEachKeywordAndPack?.raw)
+        layout.initializeElement(at: 3, to: pack.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterPack?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1306,23 +1298,22 @@ public struct PackElementTypeSyntax: TypeSyntaxProtocol, SyntaxHashable, _LeafTy
       unexpectedBeforeEachKeyword,
       eachKeyword,
       unexpectedBetweenEachKeywordAndPack,
-      pack,
+      Syntax(pack),
       unexpectedAfterPack
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeEachKeyword?.raw,
-        eachKeyword.raw,
-        unexpectedBetweenEachKeywordAndPack?.raw,
-        pack.raw,
-        unexpectedAfterPack?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.packElementType,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeEachKeyword?.raw)
+        layout.initializeElement(at: 1, to: eachKeyword.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenEachKeywordAndPack?.raw)
+        layout.initializeElement(at: 3, to: pack.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterPack?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1429,23 +1420,22 @@ public struct PackExpansionExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _Leaf
       unexpectedBeforeRepeatKeyword,
       repeatKeyword,
       unexpectedBetweenRepeatKeywordAndRepetitionPattern,
-      repetitionPattern,
+      Syntax(repetitionPattern),
       unexpectedAfterRepetitionPattern
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeRepeatKeyword?.raw,
-        repeatKeyword.raw,
-        unexpectedBetweenRepeatKeywordAndRepetitionPattern?.raw,
-        repetitionPattern.raw,
-        unexpectedAfterRepetitionPattern?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.packExpansionExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeRepeatKeyword?.raw)
+        layout.initializeElement(at: 1, to: repeatKeyword.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenRepeatKeywordAndRepetitionPattern?.raw)
+        layout.initializeElement(at: 3, to: repetitionPattern.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterRepetitionPattern?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1550,23 +1540,22 @@ public struct PackExpansionTypeSyntax: TypeSyntaxProtocol, SyntaxHashable, _Leaf
       unexpectedBeforeRepeatKeyword,
       repeatKeyword,
       unexpectedBetweenRepeatKeywordAndRepetitionPattern,
-      repetitionPattern,
+      Syntax(repetitionPattern),
       unexpectedAfterRepetitionPattern
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeRepeatKeyword?.raw,
-        repeatKeyword.raw,
-        unexpectedBetweenRepeatKeywordAndRepetitionPattern?.raw,
-        repetitionPattern.raw,
-        unexpectedAfterRepetitionPattern?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.packExpansionType,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeRepeatKeyword?.raw)
+        layout.initializeElement(at: 1, to: repeatKeyword.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenRepeatKeywordAndRepetitionPattern?.raw)
+        layout.initializeElement(at: 3, to: repetitionPattern.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterRepetitionPattern?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1688,7 +1677,7 @@ public struct PatternBindingSyntax: SyntaxProtocol, SyntaxHashable, _LeafSyntaxN
     // before they can be added as children of the new arena.
     self = withExtendedLifetime((RawSyntaxArena(), (
       unexpectedBeforePattern,
-      pattern,
+      Syntax(pattern),
       unexpectedBetweenPatternAndTypeAnnotation,
       typeAnnotation,
       unexpectedBetweenTypeAnnotationAndInitializer,
@@ -1699,26 +1688,25 @@ public struct PatternBindingSyntax: SyntaxProtocol, SyntaxHashable, _LeafSyntaxN
       trailingComma,
       unexpectedAfterTrailingComma
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforePattern?.raw,
-        pattern.raw,
-        unexpectedBetweenPatternAndTypeAnnotation?.raw,
-        typeAnnotation?.raw,
-        unexpectedBetweenTypeAnnotationAndInitializer?.raw,
-        initializer?.raw,
-        unexpectedBetweenInitializerAndAccessorBlock?.raw,
-        accessorBlock?.raw,
-        unexpectedBetweenAccessorBlockAndTrailingComma?.raw,
-        trailingComma?.raw,
-        unexpectedAfterTrailingComma?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.patternBinding,
-        from: layout,
+        count: 11,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforePattern?.raw)
+        layout.initializeElement(at: 1, to: pattern.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenPatternAndTypeAnnotation?.raw)
+        layout.initializeElement(at: 3, to: typeAnnotation?.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenTypeAnnotationAndInitializer?.raw)
+        layout.initializeElement(at: 5, to: initializer?.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenInitializerAndAccessorBlock?.raw)
+        layout.initializeElement(at: 7, to: accessorBlock?.raw)
+        layout.initializeElement(at: 8, to: unexpectedBetweenAccessorBlockAndTrailingComma?.raw)
+        layout.initializeElement(at: 9, to: trailingComma?.raw)
+        layout.initializeElement(at: 10, to: unexpectedAfterTrailingComma?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1892,15 +1880,22 @@ public struct PatternExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _LeafExprSy
   ) {
     // Extend the lifetime of all parameters so their arenas don't get destroyed
     // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena(), (unexpectedBeforePattern, pattern, unexpectedAfterPattern))) { (arena, _) in
-      let layout: [RawSyntax?] = [unexpectedBeforePattern?.raw, pattern.raw, unexpectedAfterPattern?.raw]
+    self = withExtendedLifetime((RawSyntaxArena(), (
+      unexpectedBeforePattern,
+      Syntax(pattern),
+      unexpectedAfterPattern
+    ))) { (arena, _) in
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.patternExpr,
-        from: layout,
+        count: 3,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforePattern?.raw)
+        layout.initializeElement(at: 1, to: pattern.raw)
+        layout.initializeElement(at: 2, to: unexpectedAfterPattern?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -1989,20 +1984,19 @@ public struct PlatformVersionItemSyntax: SyntaxProtocol, SyntaxHashable, _LeafSy
       trailingComma,
       unexpectedAfterTrailingComma
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforePlatformVersion?.raw,
-        platformVersion.raw,
-        unexpectedBetweenPlatformVersionAndTrailingComma?.raw,
-        trailingComma?.raw,
-        unexpectedAfterTrailingComma?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.platformVersionItem,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforePlatformVersion?.raw)
+        layout.initializeElement(at: 1, to: platformVersion.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenPlatformVersionAndTrailingComma?.raw)
+        layout.initializeElement(at: 3, to: trailingComma?.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterTrailingComma?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2122,20 +2116,19 @@ public struct PlatformVersionSyntax: SyntaxProtocol, SyntaxHashable, _LeafSyntax
       version,
       unexpectedAfterVersion
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforePlatform?.raw,
-        platform.raw,
-        unexpectedBetweenPlatformAndVersion?.raw,
-        version?.raw,
-        unexpectedAfterVersion?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.platformVersion,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforePlatform?.raw)
+        layout.initializeElement(at: 1, to: platform.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenPlatformAndVersion?.raw)
+        layout.initializeElement(at: 3, to: version?.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterVersion?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2245,25 +2238,26 @@ public struct PostfixIfConfigExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _Le
     // before they can be added as children of the new arena.
     self = withExtendedLifetime((RawSyntaxArena(), (
       unexpectedBeforeBase,
-      base,
+      base.map {
+        Syntax($0)
+      },
       unexpectedBetweenBaseAndConfig,
       config,
       unexpectedAfterConfig
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeBase?.raw,
-        base?.raw,
-        unexpectedBetweenBaseAndConfig?.raw,
-        config.raw,
-        unexpectedAfterConfig?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.postfixIfConfigExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeBase?.raw)
+        layout.initializeElement(at: 1, to: base?.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenBaseAndConfig?.raw)
+        layout.initializeElement(at: 3, to: config.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterConfig?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2363,25 +2357,24 @@ public struct PostfixOperatorExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _Le
     // before they can be added as children of the new arena.
     self = withExtendedLifetime((RawSyntaxArena(), (
       unexpectedBeforeExpression,
-      expression,
+      Syntax(expression),
       unexpectedBetweenExpressionAndOperator,
       `operator`,
       unexpectedAfterOperator
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeExpression?.raw,
-        expression.raw,
-        unexpectedBetweenExpressionAndOperator?.raw,
-        `operator`.raw,
-        unexpectedAfterOperator?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.postfixOperatorExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
+        layout.initializeElement(at: 1, to: expression.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenExpressionAndOperator?.raw)
+        layout.initializeElement(at: 3, to: `operator`.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterOperator?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2518,30 +2511,29 @@ public struct PoundSourceLocationArgumentsSyntax: SyntaxProtocol, SyntaxHashable
       lineNumber,
       unexpectedAfterLineNumber
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeFileLabel?.raw,
-        fileLabel.raw,
-        unexpectedBetweenFileLabelAndFileColon?.raw,
-        fileColon.raw,
-        unexpectedBetweenFileColonAndFileName?.raw,
-        fileName.raw,
-        unexpectedBetweenFileNameAndComma?.raw,
-        comma.raw,
-        unexpectedBetweenCommaAndLineLabel?.raw,
-        lineLabel.raw,
-        unexpectedBetweenLineLabelAndLineColon?.raw,
-        lineColon.raw,
-        unexpectedBetweenLineColonAndLineNumber?.raw,
-        lineNumber.raw,
-        unexpectedAfterLineNumber?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.poundSourceLocationArguments,
-        from: layout,
+        count: 15,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeFileLabel?.raw)
+        layout.initializeElement(at: 1, to: fileLabel.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenFileLabelAndFileColon?.raw)
+        layout.initializeElement(at: 3, to: fileColon.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenFileColonAndFileName?.raw)
+        layout.initializeElement(at: 5, to: fileName.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenFileNameAndComma?.raw)
+        layout.initializeElement(at: 7, to: comma.raw)
+        layout.initializeElement(at: 8, to: unexpectedBetweenCommaAndLineLabel?.raw)
+        layout.initializeElement(at: 9, to: lineLabel.raw)
+        layout.initializeElement(at: 10, to: unexpectedBetweenLineLabelAndLineColon?.raw)
+        layout.initializeElement(at: 11, to: lineColon.raw)
+        layout.initializeElement(at: 12, to: unexpectedBetweenLineColonAndLineNumber?.raw)
+        layout.initializeElement(at: 13, to: lineNumber.raw)
+        layout.initializeElement(at: 14, to: unexpectedAfterLineNumber?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2774,24 +2766,23 @@ public struct PoundSourceLocationSyntax: DeclSyntaxProtocol, SyntaxHashable, _Le
       rightParen,
       unexpectedAfterRightParen
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforePoundSourceLocation?.raw,
-        poundSourceLocation.raw,
-        unexpectedBetweenPoundSourceLocationAndLeftParen?.raw,
-        leftParen.raw,
-        unexpectedBetweenLeftParenAndArguments?.raw,
-        arguments?.raw,
-        unexpectedBetweenArgumentsAndRightParen?.raw,
-        rightParen.raw,
-        unexpectedAfterRightParen?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.poundSourceLocation,
-        from: layout,
+        count: 9,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforePoundSourceLocation?.raw)
+        layout.initializeElement(at: 1, to: poundSourceLocation.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenPoundSourceLocationAndLeftParen?.raw)
+        layout.initializeElement(at: 3, to: leftParen.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenLeftParenAndArguments?.raw)
+        layout.initializeElement(at: 5, to: arguments?.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenArgumentsAndRightParen?.raw)
+        layout.initializeElement(at: 7, to: rightParen.raw)
+        layout.initializeElement(at: 8, to: unexpectedAfterRightParen?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -2957,22 +2948,21 @@ public struct PrecedenceGroupAssignmentSyntax: SyntaxProtocol, SyntaxHashable, _
       value,
       unexpectedAfterValue
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeAssignmentLabel?.raw,
-        assignmentLabel.raw,
-        unexpectedBetweenAssignmentLabelAndColon?.raw,
-        colon.raw,
-        unexpectedBetweenColonAndValue?.raw,
-        value.raw,
-        unexpectedAfterValue?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.precedenceGroupAssignment,
-        from: layout,
+        count: 7,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeAssignmentLabel?.raw)
+        layout.initializeElement(at: 1, to: assignmentLabel.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenAssignmentLabelAndColon?.raw)
+        layout.initializeElement(at: 3, to: colon.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenColonAndValue?.raw)
+        layout.initializeElement(at: 5, to: value.raw)
+        layout.initializeElement(at: 6, to: unexpectedAfterValue?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -3122,22 +3112,21 @@ public struct PrecedenceGroupAssociativitySyntax: SyntaxProtocol, SyntaxHashable
       value,
       unexpectedAfterValue
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeAssociativityLabel?.raw,
-        associativityLabel.raw,
-        unexpectedBetweenAssociativityLabelAndColon?.raw,
-        colon.raw,
-        unexpectedBetweenColonAndValue?.raw,
-        value.raw,
-        unexpectedAfterValue?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.precedenceGroupAssociativity,
-        from: layout,
+        count: 7,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeAssociativityLabel?.raw)
+        layout.initializeElement(at: 1, to: associativityLabel.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenAssociativityLabelAndColon?.raw)
+        layout.initializeElement(at: 3, to: colon.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenColonAndValue?.raw)
+        layout.initializeElement(at: 5, to: value.raw)
+        layout.initializeElement(at: 6, to: unexpectedAfterValue?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -3307,30 +3296,29 @@ public struct PrecedenceGroupDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _Le
       rightBrace,
       unexpectedAfterRightBrace
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeAttributes?.raw,
-        attributes.raw,
-        unexpectedBetweenAttributesAndModifiers?.raw,
-        modifiers.raw,
-        unexpectedBetweenModifiersAndPrecedencegroupKeyword?.raw,
-        precedencegroupKeyword.raw,
-        unexpectedBetweenPrecedencegroupKeywordAndName?.raw,
-        name.raw,
-        unexpectedBetweenNameAndLeftBrace?.raw,
-        leftBrace.raw,
-        unexpectedBetweenLeftBraceAndGroupAttributes?.raw,
-        groupAttributes.raw,
-        unexpectedBetweenGroupAttributesAndRightBrace?.raw,
-        rightBrace.raw,
-        unexpectedAfterRightBrace?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.precedenceGroupDecl,
-        from: layout,
+        count: 15,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+        layout.initializeElement(at: 1, to: attributes.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+        layout.initializeElement(at: 3, to: modifiers.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndPrecedencegroupKeyword?.raw)
+        layout.initializeElement(at: 5, to: precedencegroupKeyword.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenPrecedencegroupKeywordAndName?.raw)
+        layout.initializeElement(at: 7, to: name.raw)
+        layout.initializeElement(at: 8, to: unexpectedBetweenNameAndLeftBrace?.raw)
+        layout.initializeElement(at: 9, to: leftBrace.raw)
+        layout.initializeElement(at: 10, to: unexpectedBetweenLeftBraceAndGroupAttributes?.raw)
+        layout.initializeElement(at: 11, to: groupAttributes.raw)
+        layout.initializeElement(at: 12, to: unexpectedBetweenGroupAttributesAndRightBrace?.raw)
+        layout.initializeElement(at: 13, to: rightBrace.raw)
+        layout.initializeElement(at: 14, to: unexpectedAfterRightBrace?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -3637,20 +3625,19 @@ public struct PrecedenceGroupNameSyntax: SyntaxProtocol, SyntaxHashable, _LeafSy
       trailingComma,
       unexpectedAfterTrailingComma
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeName?.raw,
-        name.raw,
-        unexpectedBetweenNameAndTrailingComma?.raw,
-        trailingComma?.raw,
-        unexpectedAfterTrailingComma?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.precedenceGroupName,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeName?.raw)
+        layout.initializeElement(at: 1, to: name.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenNameAndTrailingComma?.raw)
+        layout.initializeElement(at: 3, to: trailingComma?.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterTrailingComma?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -3774,22 +3761,21 @@ public struct PrecedenceGroupRelationSyntax: SyntaxProtocol, SyntaxHashable, _Le
       precedenceGroups,
       unexpectedAfterPrecedenceGroups
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeHigherThanOrLowerThanLabel?.raw,
-        higherThanOrLowerThanLabel.raw,
-        unexpectedBetweenHigherThanOrLowerThanLabelAndColon?.raw,
-        colon.raw,
-        unexpectedBetweenColonAndPrecedenceGroups?.raw,
-        precedenceGroups.raw,
-        unexpectedAfterPrecedenceGroups?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.precedenceGroupRelation,
-        from: layout,
+        count: 7,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeHigherThanOrLowerThanLabel?.raw)
+        layout.initializeElement(at: 1, to: higherThanOrLowerThanLabel.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenHigherThanOrLowerThanLabelAndColon?.raw)
+        layout.initializeElement(at: 3, to: colon.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenColonAndPrecedenceGroups?.raw)
+        layout.initializeElement(at: 5, to: precedenceGroups.raw)
+        layout.initializeElement(at: 6, to: unexpectedAfterPrecedenceGroups?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -3961,23 +3947,22 @@ public struct PrefixOperatorExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _Lea
       unexpectedBeforeOperator,
       `operator`,
       unexpectedBetweenOperatorAndExpression,
-      expression,
+      Syntax(expression),
       unexpectedAfterExpression
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeOperator?.raw,
-        `operator`.raw,
-        unexpectedBetweenOperatorAndExpression?.raw,
-        expression.raw,
-        unexpectedAfterExpression?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.prefixOperatorExpr,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeOperator?.raw)
+        layout.initializeElement(at: 1, to: `operator`.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenOperatorAndExpression?.raw)
+        layout.initializeElement(at: 3, to: expression.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterExpression?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -4094,22 +4079,21 @@ public struct PrimaryAssociatedTypeClauseSyntax: SyntaxProtocol, SyntaxHashable,
       rightAngle,
       unexpectedAfterRightAngle
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeLeftAngle?.raw,
-        leftAngle.raw,
-        unexpectedBetweenLeftAngleAndPrimaryAssociatedTypes?.raw,
-        primaryAssociatedTypes.raw,
-        unexpectedBetweenPrimaryAssociatedTypesAndRightAngle?.raw,
-        rightAngle.raw,
-        unexpectedAfterRightAngle?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.primaryAssociatedTypeClause,
-        from: layout,
+        count: 7,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeLeftAngle?.raw)
+        layout.initializeElement(at: 1, to: leftAngle.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenLeftAngleAndPrimaryAssociatedTypes?.raw)
+        layout.initializeElement(at: 3, to: primaryAssociatedTypes.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenPrimaryAssociatedTypesAndRightAngle?.raw)
+        layout.initializeElement(at: 5, to: rightAngle.raw)
+        layout.initializeElement(at: 6, to: unexpectedAfterRightAngle?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -4271,20 +4255,19 @@ public struct PrimaryAssociatedTypeSyntax: SyntaxProtocol, SyntaxHashable, _Leaf
       trailingComma,
       unexpectedAfterTrailingComma
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeName?.raw,
-        name.raw,
-        unexpectedBetweenNameAndTrailingComma?.raw,
-        trailingComma?.raw,
-        unexpectedAfterTrailingComma?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.primaryAssociatedType,
-        from: layout,
+        count: 5,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeName?.raw)
+        layout.initializeElement(at: 1, to: name.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenNameAndTrailingComma?.raw)
+        layout.initializeElement(at: 3, to: trailingComma?.raw)
+        layout.initializeElement(at: 4, to: unexpectedAfterTrailingComma?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }
@@ -4443,32 +4426,31 @@ public struct ProtocolDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDeclS
       memberBlock,
       unexpectedAfterMemberBlock
     ))) { (arena, _) in
-      let layout: [RawSyntax?] = [
-        unexpectedBeforeAttributes?.raw,
-        attributes.raw,
-        unexpectedBetweenAttributesAndModifiers?.raw,
-        modifiers.raw,
-        unexpectedBetweenModifiersAndProtocolKeyword?.raw,
-        protocolKeyword.raw,
-        unexpectedBetweenProtocolKeywordAndName?.raw,
-        name.raw,
-        unexpectedBetweenNameAndPrimaryAssociatedTypeClause?.raw,
-        primaryAssociatedTypeClause?.raw,
-        unexpectedBetweenPrimaryAssociatedTypeClauseAndInheritanceClause?.raw,
-        inheritanceClause?.raw,
-        unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw,
-        genericWhereClause?.raw,
-        unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw,
-        memberBlock.raw,
-        unexpectedAfterMemberBlock?.raw
-      ]
       let raw = RawSyntax.makeLayout(
         kind: SyntaxKind.protocolDecl,
-        from: layout,
+        count: 17,
         arena: arena,
         leadingTrivia: leadingTrivia,
         trailingTrivia: trailingTrivia
-      )
+      ) { layout in
+        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+        layout.initializeElement(at: 1, to: attributes.raw)
+        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+        layout.initializeElement(at: 3, to: modifiers.raw)
+        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndProtocolKeyword?.raw)
+        layout.initializeElement(at: 5, to: protocolKeyword.raw)
+        layout.initializeElement(at: 6, to: unexpectedBetweenProtocolKeywordAndName?.raw)
+        layout.initializeElement(at: 7, to: name.raw)
+        layout.initializeElement(at: 8, to: unexpectedBetweenNameAndPrimaryAssociatedTypeClause?.raw)
+        layout.initializeElement(at: 9, to: primaryAssociatedTypeClause?.raw)
+        layout.initializeElement(at: 10, to: unexpectedBetweenPrimaryAssociatedTypeClauseAndInheritanceClause?.raw)
+        layout.initializeElement(at: 11, to: inheritanceClause?.raw)
+        layout.initializeElement(at: 12, to: unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw)
+        layout.initializeElement(at: 13, to: genericWhereClause?.raw)
+        layout.initializeElement(at: 14, to: unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw)
+        layout.initializeElement(at: 15, to: memberBlock.raw)
+        layout.initializeElement(at: 16, to: unexpectedAfterMemberBlock?.raw)
+      }
       return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
     }
   }

@@ -15,7 +15,9 @@ internal import SwiftSyntax
 extension WithTrailingCommaSyntax {
   func ensuringTrailingComma() -> Self {
     if trailingComma == nil {
-      return self.with(\.trailingComma, .commaToken())
+      var result = self
+      result.trailingComma = .commaToken()
+      return result
     } else {
       return self
     }

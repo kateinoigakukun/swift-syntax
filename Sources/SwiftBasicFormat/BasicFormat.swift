@@ -136,23 +136,6 @@ open class BasicFormat: SyntaxRewriter {
     return token.ancestorOrSelf { $0.as(ExpressionSegmentSyntax.self) } != nil
   }
 
-  private func childrenSeparatedByNewline(_ node: Syntax) -> Bool {
-    switch node.kind {
-    case .accessorDeclList:
-      return true
-    case .codeBlockItemList:
-      return true
-    case .ifConfigClauseList:
-      return true
-    case .memberBlockItemList:
-      return true
-    case .switchCaseList:
-      return true
-    default:
-      return false
-    }
-  }
-
   /// Find the indentation of the nearest ancestor whose first token is an
   /// anchor point (see `anchorPoints`).
   private func anchorPointIndentation(for token: TokenSyntax) -> Trivia {
@@ -184,43 +167,10 @@ open class BasicFormat: SyntaxRewriter {
 
   /// Whether a leading newline on `token` should be added.
   open func requiresIndent(_ node: some SyntaxProtocol) -> Bool {
-    guard let keyPath = node.keyPathInParent else {
+    guard let slot = node.layoutSlotInParent else {
       return false
     }
-    switch keyPath {
-    case \AccessorBlockSyntax.accessors:
-      return true
-    case \ArrayExprSyntax.elements:
-      return true
-    case \ClosureExprSyntax.statements:
-      return true
-    case \ClosureParameterClauseSyntax.parameters:
-      return true
-    case \CodeBlockSyntax.statements:
-      return true
-    case \DictionaryElementSyntax.value:
-      return true
-    case \DictionaryExprSyntax.content:
-      return true
-    case \EnumCaseParameterClauseSyntax.parameters:
-      return true
-    case \FunctionCallExprSyntax.arguments:
-      return true
-    case \FunctionTypeSyntax.parameters:
-      return true
-    case \MemberDeclBlockSyntax.members:
-      return true
-    case \ParameterClauseSyntax.parameters:
-      return true
-    case \SwitchCaseSyntax.statements:
-      return true
-    case \TupleExprSyntax.elements:
-      return true
-    case \TupleTypeSyntax.elements:
-      return true
-    default:
-      return false
-    }
+    return LayoutSlots.requiresIndent(parent: slot.parent, index: slot.index)
   }
 
   /// Returns `true` if `token` is the opening brace of a closure that is being
@@ -230,21 +180,18 @@ open class BasicFormat: SyntaxRewriter {
   /// as a closure or if it gets interpreted as the statements body. We should
   /// thus be conservative and not add a newline after the `{` in `BasicFormat`.
   private func isLeftBraceOfClosureInStmtConditionExpr(_ token: TokenSyntax?) -> Bool {
-    guard let token, token.keyPathInParent == \ClosureExprSyntax.leftBrace else {
+    guard let token, let slot = token.layoutSlotInParent,
+      LayoutSlots.isClosureLeftBrace(parent: slot.parent, index: slot.index)
+    else {
       return false
     }
-    return token.ancestorOrSelf(mapping: {
-      switch $0.keyPathInParent {
-      case \CatchItemSyntax.pattern,
-        \ConditionElementSyntax.condition,
-        \ExpressionPatternSyntax.expression,
-        \ForStmtSyntax.sequence,
-        \ForStmtSyntax.whereClause,
-        \SwitchExprSyntax.subject:
-        return $0
-      default:
+    return token.ancestorOrSelf(mapping: { node -> Void? in
+      guard let slot = node.layoutSlotInParent,
+        LayoutSlots.isStmtCondition(parent: slot.parent, index: slot.index)
+      else {
         return nil
       }
+      return ()
     }) != nil
   }
 
@@ -253,10 +200,12 @@ open class BasicFormat: SyntaxRewriter {
     // When first or second ``TokenSyntax`` is a multiline quote we want special handling
     // even if it's inside a string interpolation, because it still requires newline
     // after open quote and before close quote.
+    let firstKind = first?.rawTokenKind
+    let secondKind = second?.rawTokenKind
     if let first,
-      isInsideStringInterpolation(first),
-      first.tokenKind != .multilineStringQuote,
-      second?.tokenKind != .multilineStringQuote
+      firstKind != .multilineStringQuote,
+      secondKind != .multilineStringQuote,
+      isInsideStringInterpolation(first)
     {
       return false
     } else if isLeftBraceOfClosureInStmtConditionExpr(first) {
@@ -268,142 +217,22 @@ open class BasicFormat: SyntaxRewriter {
         if ancestor.position != second.position || ancestor.firstToken(viewMode: viewMode) != second {
           break
         }
-        if let ancestorsParent = ancestor.parent, childrenSeparatedByNewline(ancestorsParent) {
+        if let slot = ancestor.layoutSlotInParent,
+          LayoutSlots.startsOnNewline(parent: slot.parent, index: slot.index)
+        {
           return true
-        }
-        switch ancestor.keyPathInParent {
-        case \IfConfigClauseSyntax.elements:
-          return true
-        default:
-          break
         }
       }
     }
 
-    switch (first?.tokenKind, second?.tokenKind) {
-    case (.multilineStringQuote, .backslash),  // string interpolation segment inside a multi-line string literal
-      (.multilineStringQuote, .multilineStringQuote),  // empty multi-line string literal
-      (.multilineStringQuote, .stringSegment),  // segment starting a multi-line string literal
-      // ending a multi-line string literal that has a string interpolation segment at its end
-      (.stringSegment, .multilineStringQuote),
-      // ending a multi-line string literal that has a string interpolation segment at its end
-      (.rightParen, .multilineStringQuote),
-      (.poundEndif, _),
-      (_, .poundElse),
-      (_, .poundElseif),
-      (_, .poundEndif),
-      (_, .rightBrace):
-      return true
-    default:
-      return false
-    }
+    return TokenSpacing.requiresNewline(firstKind, secondKind)
   }
 
   open func requiresWhitespace(between first: TokenSyntax?, and second: TokenSyntax?) -> Bool {
-    switch (first?.tokenKind, second?.tokenKind) {
-    case (.atSign, _),
-      (.backslash, _),
-      (.backtick, _),
-      (.colonColon, .identifier),
-      (.dollarIdentifier, .period),  // a.b
-      (.endOfFile, _),
-      (.exclamationMark, .period),  // myOptionalBar!.foo()
-      (.regexPoundDelimiter, .regexSlash),  // opening extended regex delimiter should never be separate by a space
-      (.identifier, .colonColon),
-      (.identifier, .leftAngle),  // MyType<Int>
-      (.identifier, .leftSquare),  // myArray[1]
-      (.identifier, .period),  // a.b
-      (.integerLiteral, .period),  // macOS 11.2.1
-      (.floatLiteral, .period),  // canImport(A, _version: 8.0.4)
-      (.keyword(.Any), .period),  // Any.Type
-      (.keyword(.`init`), .leftAngle),  // init<T>()
-      (.keyword(.self), .period),  // self.someProperty
-      (.keyword(.self), .leftSquare),  // self[]
-      (.keyword(.Self), .period),  // Self.someProperty
-      (.keyword(.Self), .leftSquare),  // Self[]
-      (.keyword(.super), .period),  // super.someProperty
-      (.leftBrace, .rightBrace),  // {}
-      (.leftParen, _),
-      (.leftSquare, _),
-      // closing raw string delimiter should never be separate by a space
-      (.multilineStringQuote, .rawStringPoundDelimiter),
-      (.period, _),
-      (.postfixQuestionMark, .leftAngle),  // init?<T>()
-      (.postfixQuestionMark, .period),  // someOptional?.someProperty
-      (.pound, _),
-      (.prefixAmpersand, _),
-      (.prefixOperator, _),
-      // opening raw string delimiter should never be separate by a space
-      (.rawStringPoundDelimiter, .multilineStringQuote),
-      (.rawStringPoundDelimiter, .singleQuote),  // opening raw string delimiter should never be separate by a space
-      (.rawStringPoundDelimiter, .stringQuote),  // opening raw string delimiter should never be separate by a space
-      (.rawStringPoundDelimiter, .period),  // opening raw string delimiter should never be separate by a space
-      (.regexLiteralPattern, _),
-      (.regexPoundDelimiter, .period),  // #/myRegex/#.someMember
-      (.regexSlash, .regexPoundDelimiter),  // closing extended regex delimiter should never be separate by a space
-      (.regexSlash, .period),  // /myRegex/.someMember
-      (.rightAngle, .period),  // Foo<T>.bar
-      (.rightParen, .period),  // foo().bar
-      (.rightSquare, .period),  // myArray[1].someProperty
-      (.singleQuote, .rawStringPoundDelimiter),  // closing raw string delimiter should never be separate by a space
-      (.stringQuote, .rawStringPoundDelimiter),  // closing raw string delimiter should never be separate by a space
-      (.stringQuote, .period),  // "test".lowercased
-      (.stringSegment, _),
-      (_, .comma),
-      (_, .ellipsis),
-      (_, .endOfFile),
-      (_, .exclamationMark),
-      (_, .postfixOperator),
-      (_, .postfixQuestionMark),
-      (_, .rightParen),
-      (_, .rightSquare),
-      (_, .semicolon),
-      (_, nil),
-      (nil, _):
+    guard let first, let second else {
       return false
-    case (_, .colon):
-      switch second?.keyPathInParent {
-      case \TernaryExprSyntax.colon,
-        \UnresolvedTernaryExprSyntax.colon:
-        break
-      default:
-        return false
-      }
-    case (.leftAngle, _) where second?.tokenKind != .rightAngle:
-      // `<` and `>` need to be separated by a space because otherwise they become an operator
-      return false
-    case (_, .rightAngle) where first?.tokenKind != .leftAngle:
-      // `<` and `>` need to be separated by a space because otherwise they become an operator
-      return false
-    case (_, .leftParen):
-      switch second?.keyPathInParent {
-      case \ClosureParameterClauseSyntax.leftParen,
-        \FunctionTypeSyntax.leftParen,
-        \TupleExprSyntax.leftParen,
-        \TuplePatternSyntax.leftParen,
-        \TupleTypeSyntax.leftParen:
-        break
-      default:
-        return false
-      }
-
-    default:
-      break
     }
-
-    switch first?.keyPathInParent {
-    case \ExpressionSegmentSyntax.backslash,
-      \ExpressionSegmentSyntax.rightParen,
-      \DeclNameArgumentSyntax.colon,
-      \SimpleStringLiteralExprSyntax.openingQuote,
-      \StringLiteralExprSyntax.openingQuote,
-      \RegexLiteralExprSyntax.openingSlash:
-      return false
-    default:
-      break
-    }
-
-    return true
+    return TokenSpacing.requiresWhitespace(TokenSpacing(first), TokenSpacing(second))
   }
 
   /// Whether the formatter should consider this token as being mutable.
@@ -566,7 +395,8 @@ open class BasicFormat: SyntaxRewriter {
       }
     }
 
-    if leadingTrivia.indentation(isOnNewline: isInitialToken || previousTokenWillEndWithNewline) == []
+    if leadingTrivia.indentationPieces(isOnNewline: isInitialToken || previousTokenWillEndWithNewline)?.isEmpty
+      == true
       && !token.isStringSegment
     {
       // If the token starts on a new line and does not have indentation, this

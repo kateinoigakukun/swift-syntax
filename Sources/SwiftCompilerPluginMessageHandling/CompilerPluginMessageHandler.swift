@@ -10,7 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftIfConfig
+@_spi(ExperimentalLanguageFeatures) internal import SwiftIfConfig
+@_spi(ExperimentalLanguageFeatures) internal import SwiftParser
 public import SwiftSyntaxMacros
 
 #if RESILIENT_LIBRARIES
@@ -143,6 +144,19 @@ public protocol PluginMessageHandler {
   func shutDown() throws
 }
 
+/// A static build configuration together with the parser options derived from it.
+struct DecodedBuildConfiguration {
+  let configuration: StaticBuildConfiguration
+  let swiftVersion: Parser.SwiftVersion
+  let languageFeatures: Parser.LanguageFeatures
+
+  init(_ configuration: StaticBuildConfiguration) {
+    self.configuration = configuration
+    self.swiftVersion = configuration.parserSwiftVersion
+    self.languageFeatures = configuration.parserLanguageFeatures
+  }
+}
+
 /// A `PluginMessageHandler` that uses a `PluginProvider`.
 @_spi(PluginMessage)
 public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessageHandler {
@@ -157,7 +171,12 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   /// A single handler can serve multiple compiler instances with different
   /// build configurations, e.g. in SourceKit or with the in-process plugin
   /// server, so this keeps more than the most recent one.
-  let staticBuildConfigurationCache: LRUCache<String, StaticBuildConfiguration>
+  let staticBuildConfigurationCache: LRUCache<String, DecodedBuildConfiguration>
+
+  /// The most recent static build configuration and its decoded result. The
+  /// compiler sends the same configuration with every request.
+  private var lastStaticBuildConfiguration:
+    (json: String, matcher: BuildConfigurationMatcher, configuration: DecodedBuildConfiguration?)? = nil
 
   /// Plugin host capability
   var hostCapability: HostCapability
@@ -170,19 +189,39 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   }
 
   /// Decode the static build configuration from its JSON representation, or
-  /// return the cached result if the same JSON was decoded before.
-  private func staticBuildConfiguration(fromJSON json: String?) -> StaticBuildConfiguration? {
-    guard let json else {
+  /// return the cached result if the same configuration was decoded before.
+  private func staticBuildConfiguration(fromJSON json: String?) -> DecodedBuildConfiguration? {
+    guard var json else {
       return nil
     }
-    if let cached = staticBuildConfigurationCache[json] {
-      return cached
+    if let lastStaticBuildConfiguration {
+      // The JSON decoder returns the same string for a configuration it
+      // recognizes as the last one with its sets in another order, which this
+      // then tells apart without looking at its contents.
+      if json == lastStaticBuildConfiguration.json
+        || json.withUTF8({ lastStaticBuildConfiguration.matcher.matches($0) })
+      {
+        return lastStaticBuildConfiguration.configuration
+      }
     }
-    var mutableJSON = json
-    let decoded = mutableJSON.withUTF8 {
-      try? JSON.decode(StaticBuildConfiguration.self, from: $0)
+    // The compiler encodes sets in no particular order, so look configurations
+    // up by a key that doesn't depend on it.
+    let key = json.withUTF8 { canonicalBuildConfigurationKey($0) } ?? Array(json.utf8)
+    let cacheKey = String(decoding: key, as: UTF8.self)
+    let decoded: DecodedBuildConfiguration?
+    if let cached = staticBuildConfigurationCache[cacheKey] {
+      decoded = cached
+    } else {
+      decoded = json.withUTF8 {
+        try? JSON.decode(StaticBuildConfiguration.self, from: $0)
+      }.map(DecodedBuildConfiguration.init)
+      staticBuildConfigurationCache[cacheKey] = decoded
     }
-    staticBuildConfigurationCache[json] = decoded
+    if let matcher = json.withUTF8({ BuildConfigurationMatcher(json: $0) }) {
+      lastStaticBuildConfiguration = (json, matcher, decoded)
+    } else {
+      lastStaticBuildConfiguration = nil
+    }
     return decoded
   }
 
@@ -210,13 +249,13 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
       let lexicalContext,
       let staticBuildConfigurationString
     ):
-      let staticBuildConfiguration = self.staticBuildConfiguration(fromJSON: staticBuildConfigurationString)
+      let buildConfiguration = self.staticBuildConfiguration(fromJSON: staticBuildConfigurationString)
 
       return expandFreestandingMacro(
         macro: macro,
         macroRole: macroRole,
         discriminator: discriminator,
-        staticBuildConfiguration: staticBuildConfiguration,
+        buildConfiguration: buildConfiguration,
         expandingSyntax: expandingSyntax,
         lexicalContext: lexicalContext
       )
@@ -233,13 +272,13 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
       let lexicalContext,
       let staticBuildConfigurationString
     ):
-      let staticBuildConfiguration = self.staticBuildConfiguration(fromJSON: staticBuildConfigurationString)
+      let buildConfiguration = self.staticBuildConfiguration(fromJSON: staticBuildConfigurationString)
 
       return expandAttachedMacro(
         macro: macro,
         macroRole: macroRole,
         discriminator: discriminator,
-        staticBuildConfiguration: staticBuildConfiguration,
+        buildConfiguration: buildConfiguration,
         attributeSyntax: attributeSyntax,
         declSyntax: declSyntax,
         parentDeclSyntax: parentDeclSyntax,

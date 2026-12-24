@@ -36,23 +36,61 @@ extension String {
       return self
     }
 
-    var indented = ""
-    var remaining = self[...]
-    while let nextNewline = remaining.firstIndex(where: { $0.isNewline }) {
-      if nextNewline != remaining.startIndex {
-        // Don’t add indentation if the line is empty.
-        indentation.write(to: &indented)
+    var indentationText = ""
+    indentation.write(to: &indentationText)
+
+    // Work on the UTF-8 bytes instead of characters, which need grapheme
+    // breaking. Every character for which `Character.isNewline` is true is a
+    // single scalar of the `Control` grapheme cluster break property, or
+    // CR LF, so no grapheme cluster extends into or out of it and finding
+    // these scalars finds the same lines.
+    var source = self
+    return source.withUTF8 { bytes in
+      var indented: [UInt8] = []
+      indented.reserveCapacity(bytes.count + bytes.count / 8 * indentationText.utf8.count + indentationText.utf8.count)
+      var lineStart = 0
+      var index = 0
+      while index < bytes.count {
+        let newlineLength = Self.newlineLength(bytes, at: index)
+        if newlineLength == 0 {
+          index += 1
+          continue
+        }
+        if index != lineStart {
+          // Don’t add indentation if the line is empty.
+          indented.append(contentsOf: indentationText.utf8)
+        }
+        indented.append(contentsOf: bytes[lineStart..<index + newlineLength])
+        index += newlineLength
+        lineStart = index
       }
-      indented += remaining[...nextNewline]
-      remaining = remaining[remaining.index(after: nextNewline)...]
+      if lineStart < bytes.count {
+        indented.append(contentsOf: indentationText.utf8)
+        indented.append(contentsOf: bytes[lineStart...])
+      }
+      return String(decoding: indented, as: UTF8.self)
     }
+  }
 
-    if !remaining.isEmpty {
-      indentation.write(to: &indented)
-      indented += remaining
+  /// The number of bytes of the newline character at `index` in `bytes`, or
+  /// `0` if there is none. These are the characters for which
+  /// `Character.isNewline` is true: LF, VT, FF, CR, CR LF, NEL, LS and PS.
+  private static func newlineLength(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Int {
+    switch bytes[index] {
+    case 0x0A, 0x0B, 0x0C:
+      return 1
+    case 0x0D:
+      return index + 1 < bytes.count && bytes[index + 1] == 0x0A ? 2 : 1
+    case 0xC2:
+      // U+0085 NEXT LINE
+      return index + 1 < bytes.count && bytes[index + 1] == 0x85 ? 2 : 0
+    case 0xE2:
+      // U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR
+      return index + 2 < bytes.count && bytes[index + 1] == 0x80
+        && (bytes[index + 2] == 0xA8 || bytes[index + 2] == 0xA9) ? 3 : 0
+    default:
+      return 0
     }
-
-    return indented
   }
 }
 

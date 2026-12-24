@@ -725,9 +725,45 @@ extension RawSyntax {
         arena: arena
       )
     case .layout(let layoutView):
-      for (index, child) in layoutView.children.enumerated().reversed() {
-        if let replaced = child?.withTrailingTrivia(trailingTrivia, arena: arena) {
+      // Walk the indices backwards rather than reversing `enumerated()`, which
+      // would copy the children into an array.
+      let children = layoutView.children
+      for index in children.indices.reversed() {
+        if let replaced = children[index]?.withTrailingTrivia(trailingTrivia, arena: arena) {
           return layoutView.replacingChild(at: index, with: replaced, arena: arena)
+        }
+      }
+      return nil
+    }
+  }
+
+  /// The token whose leading trivia `withLeadingTrivia(_:arena:)` replaces:
+  /// the first token in this tree, present or missing.
+  var firstTokenForTrivia: RawSyntax? {
+    switch view {
+    case .token:
+      return self
+    case .layout(let layoutView):
+      for child in layoutView.children {
+        if let token = child?.firstTokenForTrivia {
+          return token
+        }
+      }
+      return nil
+    }
+  }
+
+  /// The token whose trailing trivia `withTrailingTrivia(_:arena:)` replaces:
+  /// the last token in this tree, present or missing.
+  var lastTokenForTrivia: RawSyntax? {
+    switch view {
+    case .token:
+      return self
+    case .layout(let layoutView):
+      let children = layoutView.children
+      for index in children.indices.reversed() {
+        if let token = children[index]?.lastTokenForTrivia {
+          return token
         }
       }
       return nil
@@ -1433,6 +1469,36 @@ extension RawSyntax {
         }
       }
     }
+  }
+
+  /// Make a layout node of `kind` with `count` children, which `initializer`
+  /// initializes, adding `leadingTrivia` and `trailingTrivia` to its first and
+  /// last token.
+  ///
+  /// Unlike `makeLayout(kind:from:arena:leadingTrivia:trailingTrivia:)`, the
+  /// children don't need to be collected first when no trivia is added.
+  static func makeLayout(
+    kind: SyntaxKind,
+    count: Int,
+    arena: __shared RawSyntaxArena,
+    leadingTrivia: Trivia?,
+    trailingTrivia: Trivia?,
+    initializingWith initializer: (UnsafeMutableBufferPointer<RawSyntax?>) -> Void
+  ) -> RawSyntax {
+    if leadingTrivia != nil || trailingTrivia != nil {
+      let layout = [RawSyntax?](unsafeUninitializedCapacity: count) { buffer, initializedCount in
+        initializer(buffer)
+        initializedCount = count
+      }
+      return .makeLayout(
+        kind: kind,
+        from: layout,
+        arena: arena,
+        leadingTrivia: leadingTrivia,
+        trailingTrivia: trailingTrivia
+      )
+    }
+    return .makeLayout(kind: kind, uninitializedCount: count, arena: arena, initializingWith: initializer)
   }
 
   static func makeLayout(

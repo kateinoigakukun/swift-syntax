@@ -16,6 +16,23 @@ extension Trivia {
   /// Removes all whitespaces that is trailing before a newline trivia,
   /// effectively making sure that lines don't end with a whitespace
   func trimmingTrailingWhitespaceBeforeNewline(isBeforeNewline: Bool) -> Trivia {
+    // Most trivia has nothing to trim: return it without copying the pieces.
+    var wouldTrim = false
+    var isBeforeNewlineCheck = isBeforeNewline
+    for piece in pieces.reversed() {
+      if piece.isNewline {
+        isBeforeNewlineCheck = true
+      } else if isBeforeNewlineCheck && piece.isWhitespace {
+        wouldTrim = true
+        break
+      } else {
+        isBeforeNewlineCheck = false
+      }
+    }
+    if !wouldTrim {
+      return self
+    }
+
     // Iterate through the trivia in reverse. Every time we see a newline drop
     // all whitespaces until we see a non-whitespace trivia piece.
     var isBeforeNewline = isBeforeNewline
@@ -37,7 +54,7 @@ extension Trivia {
 
   /// Returns `true` if this trivia contains indentation.
   func containsIndentation(isOnNewline: Bool) -> Bool {
-    guard let indentation = indentation(isOnNewline: isOnNewline) else {
+    guard let indentation = indentationPieces(isOnNewline: isOnNewline) else {
       return false
     }
     return !indentation.isEmpty
@@ -48,17 +65,20 @@ extension Trivia {
   /// - Parameter isOnNewline: Specifies if the character before this trivia is a newline character, i.e. if this trivia already starts on a new line.
   /// - Returns: An optional ``Trivia`` with indentation of the last trivia piece.
   public func indentation(isOnNewline: Bool) -> Trivia? {
+    return indentationPieces(isOnNewline: isOnNewline).map { Trivia(pieces: $0) }
+  }
+
+  /// Like `indentation(isOnNewline:)`, without copying the pieces.
+  func indentationPieces(isOnNewline: Bool) -> ArraySlice<TriviaPiece>? {
     let lastNonWhitespaceTriviaPieceIndex = self.pieces.lastIndex(where: { !$0.isWhitespace }) ?? self.pieces.endIndex
     let piecesBeforeLastNonWhitespace = self.pieces[..<lastNonWhitespaceTriviaPieceIndex]
-    let indentation: ArraySlice<TriviaPiece>
     if let lastNewlineIndex = piecesBeforeLastNonWhitespace.lastIndex(where: { $0.isNewline }) {
-      indentation = piecesBeforeLastNonWhitespace[(lastNewlineIndex + 1)...]
+      return piecesBeforeLastNonWhitespace[(lastNewlineIndex + 1)...]
     } else if isOnNewline {
-      indentation = piecesBeforeLastNonWhitespace
+      return piecesBeforeLastNonWhitespace
     } else {
       return nil
     }
-    return Trivia(pieces: indentation)
   }
 
   /// Adds `indentation` after every newline in this trivia.
