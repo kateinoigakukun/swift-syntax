@@ -63,10 +63,8 @@ class ParsedSyntaxRegistry {
     }
 
     func hash(into hasher: inout Hasher) {
+      // The rest is the same for nearly all keys with the same source.
       hasher.combine(sourceHash)
-      hasher.combine(kind)
-      hasher.combine(swiftVersion)
-      hasher.combine(languageFeatures)
     }
   }
 
