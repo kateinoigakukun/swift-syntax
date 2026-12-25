@@ -385,25 +385,15 @@ public struct RawSyntaxTokenView: Sendable {
 
   @_spi(RawSyntax)
   public func formKind() -> TokenKind {
-    switch raw.header {
-    case .smolParsedToken:
-      return TokenKind.fromRaw(
-        kind: raw.asSmolParsedToken.tokenKind,
-        text: String(syntaxText: raw.asSmolParsedToken.tokenText)
-      )
-    case .parsedToken:
-      return TokenKind.fromRaw(
-        kind: raw.asParsedToken.tokenKind,
-        text: String(syntaxText: raw.asParsedToken.tokenText)
-      )
-    case .materializedToken:
-      return TokenKind.fromRaw(
-        kind: raw.asMaterializedToken.tokenKind,
-        text: String(syntaxText: raw.asMaterializedToken.tokenText)
-      )
-    case .layout:
-      preconditionFailure("'formKind' is not available for non-token node")
+    let kind = rawKind
+    let text = rawText
+    if let defaultText = kind.defaultText {
+      // The kind says what the text is, so there is no need to make a `String`
+      // of it, only to compare it to the kind's text.
+      precondition(text.isEmpty || text == defaultText)
+      return TokenKind.fromRaw(kind: kind, text: "")
     }
+    return TokenKind.fromRaw(kind: kind, text: String(syntaxText: text))
   }
 
   @_spi(RawSyntax)

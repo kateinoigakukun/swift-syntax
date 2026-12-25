@@ -81,7 +81,10 @@ public struct TokenSyntax: SyntaxProtocol, SyntaxHashable {
 
   /// The text of the token as written in the source code, without any trivia.
   public var text: String {
-    return tokenKind.text
+    // The same as `tokenKind.text`, without making the kind, which for a keyword
+    // looks the text up among all keywords.
+    let tokenView = self.tokenView
+    return String(syntaxText: tokenView.rawKind.defaultText ?? tokenView.rawText)
   }
 
   @_spi(RawSyntax)
