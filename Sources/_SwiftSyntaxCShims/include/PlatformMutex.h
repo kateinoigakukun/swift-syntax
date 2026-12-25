@@ -35,6 +35,13 @@ void swiftsyntax_platform_mutex_unlock(PlatformMutex m);
 SWIFT_NAME_S("PlatformMutex.destroy(self:)")
 void swiftsyntax_platform_mutex_destroy(PlatformMutex m);
 
+/// The value last passed to `swiftsyntax_thread_local_arena_set` on this thread,
+/// or `NULL`.
+void *_Nullable swiftsyntax_thread_local_arena_get(void);
+
+/// Remembers `arena` for this thread.
+void swiftsyntax_thread_local_arena_set(void *_Nullable arena);
+
 #ifdef __cplusplus
 }
 #endif

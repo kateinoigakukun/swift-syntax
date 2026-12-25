@@ -102,7 +102,7 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
             """
             // Extend the lifetime of all parameters so their arenas don't get destroyed
             // before they can be added as children of the new arena.
-            self = withExtendedLifetime((RawSyntaxArena(), (
+            self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
               \(raw: lifetimeElements.joined(separator: ",\n"))
             ))) { (arena, _) in
               let raw = RawSyntax.makeLayout(
@@ -144,7 +144,7 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
             AccessorDeclSyntax(
               """
               set(value) {
-                self = Syntax(self).replacingChild(at: \(raw: index), with: Syntax(value), rawAllocationArena: RawSyntaxArena()).cast(\(node.kind.syntaxType).self)
+                self = Syntax(self).replacingChild(at: \(raw: index), with: Syntax(value), rawAllocationArena: RawSyntaxArena.forBuilding()).cast(\(node.kind.syntaxType).self)
               }
               """
             )
@@ -179,7 +179,7 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
               @available(*, deprecated, message: "Use node.\(child.identifier).append(newElement) instead")
               public func add\(raw: childElt)(_ element: \(childEltType)) -> \(node.kind.syntaxType) {
                 var collection: RawSyntax
-                let arena = RawSyntaxArena()
+                let arena = RawSyntaxArena.forBuilding()
                 if let col = raw.layoutView!.realChild(at: \(raw: realIndex)) {
                   collection = col.layoutView!.appending(element.raw, arena: arena)
                 } else {

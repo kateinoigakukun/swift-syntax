@@ -105,3 +105,20 @@ void swiftsyntax_platform_mutex_unlock(PlatformMutex m) {}
 void swiftsyntax_platform_mutex_destroy(PlatformMutex m) {}
 
 #endif // SWIFTSYNTAX_HAS_THREAD
+
+// A slot per thread, for the arena that the nodes built on the thread share.
+#if !SWIFTSYNTAX_HAS_THREAD
+static void *threadLocalArena = 0;
+#elif defined(_MSC_VER) && !defined(__clang__)
+static __declspec(thread) void *threadLocalArena = 0;
+#else
+static _Thread_local void *threadLocalArena = 0;
+#endif
+
+void *swiftsyntax_thread_local_arena_get(void) {
+  return threadLocalArena;
+}
+
+void swiftsyntax_thread_local_arena_set(void *arena) {
+  threadLocalArena = arena;
+}

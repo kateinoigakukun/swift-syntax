@@ -35,7 +35,7 @@ private class Indenter: SyntaxRewriter {
   private var shouldIndent: Bool
   /// Holds the tokens whose trivia changed. Tokens whose trivia doesn't change
   /// are returned as they are, so the rewriter keeps their subtrees.
-  private let arena = RawSyntaxArena()
+  private let arena = RawSyntaxArena.forBuilding()
 
   init(indentation: Trivia, indentFirstLine: Bool) {
     self.indentation = indentation

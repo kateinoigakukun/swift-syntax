@@ -13,7 +13,7 @@
 @_spi(MacroExpansion) internal import SwiftBasicFormat
 import SwiftDiagnostics
 import SwiftIfConfig
-public import SwiftSyntax
+@_spi(RawSyntax) public import SwiftSyntax
 @_spi(MacroExpansion) @_spi(ExperimentalLanguageFeatures) public import SwiftSyntaxMacros
 
 public enum MacroRole: Sendable {
@@ -114,6 +114,26 @@ public func expandFreestandingMacro(
   node: FreestandingMacroExpansionSyntax,
   in context: some MacroExpansionContext,
   indentationWidth: Trivia? = nil
+) -> String? {
+  // The nodes a macro builds live and die with the expansion, which is
+  // returned as text: they share an arena.
+  return RawSyntaxArena.withSharedArena {
+    expandFreestandingMacroImpl(
+      definition: definition,
+      macroRole: macroRole,
+      node: node,
+      in: context,
+      indentationWidth: indentationWidth
+    )
+  }
+}
+
+private func expandFreestandingMacroImpl(
+  definition: Macro.Type,
+  macroRole: MacroRole,
+  node: FreestandingMacroExpansionSyntax,
+  in context: some MacroExpansionContext,
+  indentationWidth: Trivia?
 ) -> String? {
   do {
     let expandedSyntax: Syntax
@@ -258,6 +278,34 @@ public func expandAttachedMacroWithoutCollapsing<Context: MacroExpansionContext>
   conformanceList: InheritedTypeListSyntax?,
   in context: Context,
   indentationWidth: Trivia? = nil
+) -> [String]? {
+  // The nodes a macro builds live and die with the expansion, which is
+  // returned as text: they share an arena.
+  return RawSyntaxArena.withSharedArena {
+    expandAttachedMacroWithoutCollapsingImpl(
+      definition: definition,
+      macroRole: macroRole,
+      attributeNode: attributeNode,
+      node: node,
+      parentDeclNode: parentDeclNode,
+      extendedType: extendedType,
+      conformanceList: conformanceList,
+      in: context,
+      indentationWidth: indentationWidth
+    )
+  }
+}
+
+private func expandAttachedMacroWithoutCollapsingImpl<Context: MacroExpansionContext>(
+  definition: Macro.Type,
+  macroRole: MacroRole,
+  attributeNode: AttributeSyntax,
+  node: some SyntaxProtocol,
+  parentDeclNode: DeclSyntax?,
+  extendedType: TypeSyntax?,
+  conformanceList: InheritedTypeListSyntax?,
+  in context: Context,
+  indentationWidth: Trivia?
 ) -> [String]? {
   do {
     switch (definition, macroRole) {

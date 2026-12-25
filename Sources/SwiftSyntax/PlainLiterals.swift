@@ -42,7 +42,7 @@ extension StringLiteralExprSyntax {
   /// `content` is the text between the quotes as it is written in source.
   @_spi(RawSyntax)
   public init(singleSegmentContent content: String) {
-    let arena = RawSyntaxArena()
+    let arena = RawSyntaxArena.forBuilding()
     let segment = RawSyntax.makeLayout(kind: .stringSegment, uninitializedCount: 3, arena: arena) { layout in
       layout.initializeElement(at: 0, to: nil)
       layout.initializeElement(at: 1, to: .plainToken(.stringSegment(content), arena: arena))
@@ -66,7 +66,7 @@ extension IntegerLiteralExprSyntax {
   /// The same tree as `IntegerLiteralExprSyntax(literal: .integerLiteral(text))`.
   @_spi(RawSyntax)
   public init(literalText text: String) {
-    let arena = RawSyntaxArena()
+    let arena = RawSyntaxArena.forBuilding()
     let raw = RawSyntax.makeLayout(kind: .integerLiteralExpr, uninitializedCount: 3, arena: arena) { layout in
       layout.initializeElement(at: 0, to: nil)
       layout.initializeElement(at: 1, to: .plainToken(.integerLiteral(text), arena: arena))

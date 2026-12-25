@@ -79,6 +79,14 @@ public class RawSyntaxArena {
   @exclusivity(unchecked)
   private var lastChildRef: RawSyntaxArenaRef?
 
+  /// For an arena that the nodes built in a scope share, see
+  /// ``withSharedArena(_:)``, whether it has been added to another arena as a
+  /// child, after which nothing is built in it anymore. `nil` for other arenas.
+  ///
+  /// Unlike `_hasParent` it exists in all builds, and may be set by a thread
+  /// other than the one that builds in the arena.
+  fileprivate let sharedArenaHasParent: UnsafeMutablePointer<AtomicBool>?
+
   #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
   /// Whether or not this arena has been added to other arenas as a child.
   /// Used to make sure we don’t introduce retain cycles between arenas.
@@ -97,8 +105,9 @@ public class RawSyntaxArena {
     self.init(slabSize: 128)
   }
 
-  fileprivate init(slabSize: Int) {
+  fileprivate init(slabSize: Int, isShared: Bool = false) {
     self.allocator = BumpPtrAllocatorStorage(initialSlabSize: slabSize)
+    self.sharedArenaHasParent = isShared ? swiftsyntax_atomic_bool_create(false) : nil
     self.firstChildRef = nil
     self.secondChildRef = nil
     self.fewChildRefs = (nil, nil, nil, nil, nil, nil, nil, nil)
@@ -113,6 +122,9 @@ public class RawSyntaxArena {
   deinit {
     allocator.deallocateAll()
     forEachChildRef { $0.release() }
+    if let sharedArenaHasParent {
+      swiftsyntax_atomic_bool_destroy(sharedArenaHasParent)
+    }
     #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
     swiftsyntax_atomic_bool_destroy(self.hasParent())
     #endif
@@ -135,8 +147,9 @@ public class RawSyntaxArena {
   /// Copies the contents of a ``SyntaxText`` to the memory this arena manages,
   /// and return the ``SyntaxText`` in the destination.
   public func intern(_ value: SyntaxText) -> SyntaxText {
-    // Return the passed-in value if it's already managed by this arena.
-    if self.contains(text: value) {
+    // Return the passed-in value if it's already managed by this arena. A
+    // shared arena has too many slabs to look for it: copying is cheaper.
+    if sharedArenaHasParent == nil, self.contains(text: value) {
       return value
     }
 
@@ -206,6 +219,7 @@ public class RawSyntaxArena {
     }
     if inserted {
       otherRef.retain()
+      otherRef.noteAddedAsChild()
       #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
       otherRef.setHasParent(true)
       #endif
@@ -291,6 +305,100 @@ public class RawSyntaxArena {
       }
     }
     return seen.count
+  }
+}
+
+// MARK: - Arena shared by the nodes built in a scope
+
+extension RawSyntaxArena {
+  /// The slab size of an arena that the nodes built in a scope share.
+  private static var sharedArenaSlabSize: Int { 8 << 10 }
+
+  /// How much is allocated in a shared arena before the next node starts a new
+  /// one, so that a node that outlives the scope keeps a bounded amount of
+  /// other nodes' memory alive with it.
+  private static var sharedArenaByteLimit: Int { 1 << 20 }
+
+  /// Calls `body`, during which the nodes that this thread builds from other
+  /// nodes — with a node's initializer, by setting a child or trivia, by
+  /// rewriting — are allocated together in one arena instead of each in an arena
+  /// of its own.
+  ///
+  /// A node built on its own takes an arena, a slab for its memory, and the
+  /// bookkeeping to keep the arenas of its children alive; and gives all of it
+  /// back when it goes away. Code that builds a tree bottom-up,
+  /// like a macro expansion, does that once per node, although the nodes live
+  /// and die together. Within this scope such a node costs the bytes it needs.
+  ///
+  /// The trees built are the same as without the scope. What differs is when
+  /// their memory is freed: a node built in the scope keeps the memory of the
+  /// other nodes built in it alive for as long as it lives, up to about a
+  /// megabyte. So this is for a bounded piece of work whose results are used
+  /// together.
+  ///
+  /// Scopes nest; an inner one continues the outer one's arena.
+  @_spi(RawSyntax)
+  public static func withSharedArena<T>(_ body: () throws -> T) rethrows -> T {
+    if swiftsyntax_thread_local_arena_get() != nil {
+      return try body()
+    }
+    let scope = SharedArenaScope()
+    return try withExtendedLifetime(scope) {
+      swiftsyntax_thread_local_arena_set(Unmanaged.passUnretained(scope).toOpaque())
+      defer { swiftsyntax_thread_local_arena_set(nil) }
+      return try body()
+    }
+  }
+
+  /// The arena to allocate a node in that is built from other nodes: the one
+  /// shared by the nodes of the current scope, see ``withSharedArena(_:)``, or
+  /// outside of such a scope a new arena.
+  ///
+  /// - Important: Ask for it right before building the node, and don't keep it
+  ///   for a node built later: once a node of a shared arena has become the
+  ///   child of a node in another arena, the shared arena must not get new
+  ///   children, which could then include its own parent.
+  @_spi(RawSyntax)
+  public static func forBuilding() -> RawSyntaxArena {
+    guard let scope = SharedArenaScope.current else {
+      return RawSyntaxArena()
+    }
+    return scope._withUnsafeGuaranteedRef { scope in
+      let arena = scope.rawArena
+      if !swiftsyntax_atomic_bool_get(arena.sharedArenaHasParent!),
+        arena.allocator._totalBytesAllocated < Self.sharedArenaByteLimit
+      {
+        return arena
+      }
+      let replacement = RawSyntaxArena(slabSize: Self.sharedArenaSlabSize, isShared: true)
+      scope.rawArena = replacement
+      return replacement
+    }
+  }
+
+  fileprivate static func makeShared() -> RawSyntaxArena {
+    return RawSyntaxArena(slabSize: Self.sharedArenaSlabSize, isShared: true)
+  }
+}
+
+/// What the nodes built on a thread during ``RawSyntaxArena/withSharedArena(_:)``
+/// share. Only that thread uses it.
+final class SharedArenaScope {
+  /// The arena that nodes are currently built in.
+  @exclusivity(unchecked)
+  fileprivate(set) var rawArena: RawSyntaxArena
+
+  fileprivate init() {
+    self.rawArena = RawSyntaxArena.makeShared()
+  }
+
+  /// The scope this thread is in, if any. Kept alive by `withSharedArena`.
+  @inline(__always)
+  static var current: Unmanaged<SharedArenaScope>? {
+    guard let scope = swiftsyntax_thread_local_arena_get() else {
+      return nil
+    }
+    return Unmanaged<SharedArenaScope>.fromOpaque(scope)
   }
 }
 
@@ -444,6 +552,14 @@ struct RawSyntaxArenaRef: Hashable, @unchecked Sendable {
 
   func retain() {
     _ = self._value.retain()
+  }
+
+  /// Called when the arena becomes the child of another arena.
+  @inline(__always)
+  fileprivate func noteAddedAsChild() {
+    if let hasParent = value.sharedArenaHasParent {
+      swiftsyntax_atomic_bool_set(hasParent, true)
+    }
   }
 
   func release() {

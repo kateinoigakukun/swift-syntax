@@ -56,7 +56,7 @@ open class SyntaxRewriter {
     }
 
     return withExtendedLifetime(rewritten) {
-      return Syntax(node).replacingSelf(rewritten.raw, rawNodeArena: rewritten.raw.arenaReference.retained, rawAllocationArena: RawSyntaxArena())
+      return Syntax(node).replacingSelf(rewritten.raw, rawNodeArena: rewritten.raw.arenaReference.retained, rawAllocationArena: RawSyntaxArena.forBuilding())
     }
   }
 
@@ -4953,7 +4953,7 @@ open class SyntaxRewriter {
     if newLayout.baseAddress != nil {
       // A child node was rewritten. Build the updated node.
 
-      let rawArena = self.rawArena ?? RawSyntaxArena()
+      let rawArena = self.rawArena ?? RawSyntaxArena.forBuilding()
       let newRaw = node.raw.layoutView!.replacingLayout(with: newLayout, arena: rawArena)
       newLayout.deinitialize()
       newLayout.deallocate()
