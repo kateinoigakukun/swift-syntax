@@ -184,8 +184,21 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
   }
 
   public mutating func appendInterpolation<T>(raw value: T) {
+    // `String(describing:)` asks the runtime whether `T` conforms to each of the
+    // protocols a value is described with, which is slow the first time for
+    // each type, and so is casting a `T` to the type it is known to be. The
+    // values that are interpolated most are described directly, with the same
+    // result.
     if T.self == String.self {
-      sourceText.append(contentsOf: (value as! String).utf8)
+      sourceText.append(contentsOf: unsafeBitCast(value, to: String.self).utf8)
+    } else if T.self == Int.self {
+      sourceText.append(contentsOf: unsafeBitCast(value, to: Int.self).description.utf8)
+    } else if T.self == Trivia.self {
+      // `Trivia` is described by what it writes to a stream, which is what its
+      // description is.
+      sourceText.append(contentsOf: unsafeBitCast(value, to: Trivia.self).description.utf8)
+    } else if T.self == Substring.self {
+      sourceText.append(contentsOf: unsafeBitCast(value, to: Substring.self).utf8)
     } else {
       sourceText.append(contentsOf: String(describing: value).utf8)
     }
