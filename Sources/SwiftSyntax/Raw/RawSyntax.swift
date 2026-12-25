@@ -1088,34 +1088,26 @@ extension RawSyntax: TextOutputStreamable, CustomStringConvertible {
   /// stream. This implementation must be source-accurate.
   /// - Parameter stream: The stream on which to output this node.
   public func write<Target: TextOutputStream>(to target: inout Target) {
-    switch header {
-    case .smolParsedToken:
-      // Present by construction.
-      String(syntaxText: asSmolParsedToken.wholeText).write(to: &target)
-    case .parsedToken:
-      if asParsedToken.presence == .present {
-        String(syntaxText: asParsedToken.wholeText).write(to: &target)
-      }
-    case .materializedToken:
-      if asMaterializedToken.presence == .present {
-        for p in asMaterializedToken.leadingTrivia { p.write(to: &target) }
-        String(syntaxText: asMaterializedToken.tokenText).write(to: &target)
-        for p in asMaterializedToken.trailingTrivia { p.write(to: &target) }
-      }
-    case .layout:
-      if let text = self.deferredText {
-        String(syntaxText: text).write(to: &target)
-        return
-      }
-      self.forEachChildInSourceOrder { $0.write(to: &target) }
-    }
+    self.description.write(to: &target)
   }
 
   /// A source-accurate description of this node.
   public var description: String {
-    var s = ""
-    self.write(to: &s)
-    return s
+    let total = Int(self.byteLength)
+    guard total != 0 else {
+      return ""
+    }
+    guard #available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *) else {
+      return String(decoding: self.syntaxTextBytes, as: UTF8.self)
+    }
+    // The text is written to where the string stores it, instead of appending a
+    // string for every token. See `syntaxTextBytes` for the slack.
+    return String(unsafeUninitializedCapacity: total + 7) { buffer in
+      var written = 0
+      self.writeSyntaxTextBytes(to: buffer.baseAddress!, at: &written)
+      assert(written == total, "a node's byte length must be the text it holds")
+      return total
+    }
   }
 }
 
