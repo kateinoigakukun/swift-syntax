@@ -615,8 +615,24 @@ extension Parser {
     if self.at(spec) {
       return .constant(spec)
     }
+    return self.canRecoverBySkipping(to: spec)
+  }
+
+  /// The part of `canRecoverTo` that looks ahead. Kept out of line because it
+  /// only runs when the current token is not the expected one.
+  @inline(never)
+  func canRecoverBySkipping(to spec: TokenSpec) -> RecoveryConsumptionHandle? {
     var lookahead = self.lookahead()
     return lookahead.canRecoverTo(spec)
+  }
+
+  @inline(never)
+  func canRecoverBySkipping<SpecSet: TokenSpecSet>(
+    toAnyIn specSet: SpecSet.Type,
+    overrideRecoveryPrecedence: TokenPrecedence?
+  ) -> (match: SpecSet, handle: RecoveryConsumptionHandle)? {
+    var lookahead = self.lookahead()
+    return lookahead.canRecoverTo(anyIn: specSet, overrideRecoveryPrecedence: overrideRecoveryPrecedence)
   }
 
   /// Checks if we can reach a token in `subset` by skipping tokens that have
@@ -632,8 +648,7 @@ extension Parser {
     if let (kind, handle) = self.at(anyIn: specSet) {
       return (kind, .noRecovery(handle))
     }
-    var lookahead = self.lookahead()
-    return lookahead.canRecoverTo(anyIn: specSet, overrideRecoveryPrecedence: overrideRecoveryPrecedence)
+    return self.canRecoverBySkipping(toAnyIn: specSet, overrideRecoveryPrecedence: overrideRecoveryPrecedence)
   }
 
   /// Eat a token that we know we are currently positioned at, based on `canRecoverTo(anyIn:)`.
@@ -641,16 +656,23 @@ extension Parser {
   mutating func eat(_ handle: RecoveryConsumptionHandle) -> (RawUnexpectedNodesSyntax?, Token) {
     let unexpectedNodes: RawUnexpectedNodesSyntax?
     if handle.unexpectedTokens > 0 {
-      var unexpectedTokens = [RawTokenSyntax]()
-      for _ in 0..<handle.unexpectedTokens {
-        unexpectedTokens.append(self.consumeAnyTokenWithoutAdjustingNestingLevel())
-      }
-      unexpectedNodes = RawUnexpectedNodesSyntax(unexpectedTokens, arena: self.arena)
+      unexpectedNodes = self.eatUnexpectedTokens(count: handle.unexpectedTokens)
     } else {
       unexpectedNodes = nil
     }
     let token = self.eat(handle.tokenConsumptionHandle)
     return (unexpectedNodes, token)
+  }
+
+  /// Consumes the tokens a recovery skips. Kept out of line because it only
+  /// runs for source that has unexpected tokens.
+  @inline(never)
+  mutating func eatUnexpectedTokens(count: Int) -> RawUnexpectedNodesSyntax? {
+    var unexpectedTokens = [RawTokenSyntax]()
+    for _ in 0..<count {
+      unexpectedTokens.append(self.consumeAnyTokenWithoutAdjustingNestingLevel())
+    }
+    return RawUnexpectedNodesSyntax(unexpectedTokens, arena: self.arena)
   }
 }
 
@@ -714,10 +736,62 @@ extension Parser {
   mutating func expect(
     _ spec: TokenSpec
   ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
+    if let token = self.consume(if: spec) {
+      return (nil, token)
+    }
+    return self.expectByRecovering(to: spec)
+  }
+
+  /// The parts of `expect` that run when the current token is not an expected
+  /// one. Kept out of line so that each caller only carries the check of the
+  /// current token.
+  @inline(never)
+  private mutating func expectByRecovering(
+    to spec: TokenSpec
+  ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
     return expectImpl(
-      consume: { $0.consume(if: spec) },
+      consume: { _ in nil },
       canRecoverTo: { $0.canRecoverTo(spec) },
       makeMissing: { $0.missingToken(spec) }
+    )
+  }
+
+  @inline(never)
+  private mutating func expectByRecovering(
+    to spec1: TokenSpec,
+    _ spec2: TokenSpec,
+    default defaultKind: TokenSpec
+  ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
+    return expectImpl(
+      consume: { _ in nil },
+      canRecoverTo: { $0.canRecoverTo(spec1, spec2) },
+      makeMissing: { $0.missingToken(defaultKind) }
+    )
+  }
+
+  @inline(never)
+  private mutating func expectByRecovering(
+    to spec1: TokenSpec,
+    _ spec2: TokenSpec,
+    _ spec3: TokenSpec,
+    default defaultKind: TokenSpec
+  ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
+    return expectImpl(
+      consume: { _ in nil },
+      canRecoverTo: { $0.canRecoverTo(spec1, spec2, spec3) },
+      makeMissing: { $0.missingToken(defaultKind) }
+    )
+  }
+
+  @inline(never)
+  private mutating func expectByRecovering<SpecSet: TokenSpecSet>(
+    toAnyIn specSet: SpecSet.Type,
+    default defaultKind: SpecSet
+  ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
+    return expectImpl(
+      consume: { _ in nil },
+      canRecoverTo: { $0.canRecoverTo(anyIn: specSet)?.1 },
+      makeMissing: { $0.missingToken(defaultKind.spec) }
     )
   }
 
@@ -734,11 +808,10 @@ extension Parser {
     _ spec2: TokenSpec,
     default defaultKind: TokenSpec
   ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
-    return expectImpl(
-      consume: { $0.consume(if: spec1, spec2) },
-      canRecoverTo: { $0.canRecoverTo(spec1, spec2) },
-      makeMissing: { $0.missingToken(defaultKind) }
-    )
+    if let token = self.consume(if: spec1, spec2) {
+      return (nil, token)
+    }
+    return self.expectByRecovering(to: spec1, spec2, default: defaultKind)
   }
 
   /// Attempts to consume a token that matches `spec1` or `spec2`.
@@ -755,11 +828,10 @@ extension Parser {
     _ spec3: TokenSpec,
     default defaultKind: TokenSpec
   ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
-    return expectImpl(
-      consume: { $0.consume(if: spec1, spec2, spec3) },
-      canRecoverTo: { $0.canRecoverTo(spec1, spec2, spec3) },
-      makeMissing: { $0.missingToken(defaultKind) }
-    )
+    if let token = self.consume(if: spec1, spec2, spec3) {
+      return (nil, token)
+    }
+    return self.expectByRecovering(to: spec1, spec2, spec3, default: defaultKind)
   }
 
   @inline(__always)
@@ -767,11 +839,10 @@ extension Parser {
     anyIn specSet: SpecSet.Type,
     default defaultKind: SpecSet
   ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
-    return expectImpl(
-      consume: { $0.consume(ifAnyIn: specSet) },
-      canRecoverTo: { $0.canRecoverTo(anyIn: specSet)?.1 },
-      makeMissing: { $0.missingToken(defaultKind.spec) }
-    )
+    if let token = self.consume(ifAnyIn: specSet) {
+      return (nil, token)
+    }
+    return self.expectByRecovering(toAnyIn: specSet, default: defaultKind)
   }
 
   /// Attempts to consume a token starting with the given `prefix` and forming it into `tokenKind`.
@@ -875,6 +946,20 @@ extension Parser {
     leftBrace: RawTokenSyntax,
     introducer: RawTokenSyntax?
   ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
+    guard leftBrace.isMissing, let introducer = introducer else {
+      // Fast path for correct parses: If leftBrace is not missing, just `expect`.
+      return self.expect(.rightBrace)
+    }
+
+    return self.expectRightBraceMatchingIndentation(of: introducer)
+  }
+
+  /// The part of `expectRightBrace` for a missing left brace. Kept out of line
+  /// because it only runs for source that needs recovery.
+  @inline(never)
+  private mutating func expectRightBraceMatchingIndentation(
+    of introducer: RawTokenSyntax
+  ) -> (unexpected: RawUnexpectedNodesSyntax?, token: RawTokenSyntax) {
     func indentation(_ pieces: [RawTriviaPiece]) -> RawTriviaPiece? {
       if pieces.last?.isNewline == true {
         return .spaces(0)
@@ -891,11 +976,6 @@ extension Parser {
       default:
         return nil
       }
-    }
-
-    guard leftBrace.isMissing, let introducer = introducer else {
-      // Fast path for correct parses: If leftBrace is not missing, just `expect`.
-      return self.expect(.rightBrace)
     }
 
     var lookahead = self.lookahead()
