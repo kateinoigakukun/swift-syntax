@@ -46,8 +46,8 @@ extension OperatorTable {
       ),
     ]
 
-    return try! OperatorTable(
-      precedenceGroups: precedenceGroups,
+    return OperatorTable(
+      distinctPrecedenceGroups: precedenceGroups,
       operators: operators
     )
   }
@@ -429,8 +429,8 @@ extension OperatorTable {
       ),
     ]
 
-    return try! OperatorTable(
-      precedenceGroups: precedenceGroups,
+    return OperatorTable(
+      distinctPrecedenceGroups: precedenceGroups,
       operators: operators
     )
   }()

@@ -44,6 +44,36 @@ public struct OperatorTable: Sendable {
     }
   }
 
+  /// Makes a table of precedence groups and operators that are known to have
+  /// distinct names, like the ones this module defines.
+  ///
+  /// `init(precedenceGroups:operators:errorHandler:)` isn't optimized, so it
+  /// walks its arrays and fills its dictionaries with unspecialized code, which
+  /// also has the runtime look up the types and conformances it needs. That is
+  /// most of the time the first use of `standardOperators` takes.
+  init(distinctPrecedenceGroups precedenceGroups: [PrecedenceGroup], operators: [Operator]) {
+    precedenceGraph.precedenceGroups.reserveCapacity(precedenceGroups.count)
+    for group in precedenceGroups {
+      assert(precedenceGraph.precedenceGroups[group.name] == nil, "precedence group \(group.name) is defined twice")
+      precedenceGraph.precedenceGroups[group.name] = group
+    }
+    // Nearly all operators are infix operators.
+    infixOperators.reserveCapacity(operators.count)
+    for op in operators {
+      switch op.kind {
+      case .infix:
+        assert(infixOperators[op.name] == nil, "infix operator \(op.name) is defined twice")
+        infixOperators[op.name] = op
+      case .prefix:
+        assert(prefixOperators[op.name] == nil, "prefix operator \(op.name) is defined twice")
+        prefixOperators[op.name] = op
+      case .postfix:
+        assert(postfixOperators[op.name] == nil, "postfix operator \(op.name) is defined twice")
+        postfixOperators[op.name] = op
+      }
+    }
+  }
+
   /// Record the operator in the given operator array.
   private func record(
     _ op: Operator,
