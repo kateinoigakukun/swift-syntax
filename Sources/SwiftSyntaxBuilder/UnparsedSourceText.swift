@@ -54,7 +54,20 @@ enum UnparsedSourceText {
     var isInComment = false
     index = 0
     let end = text.count &- 1
+    let base = UnsafeRawPointer(text.baseAddress!)
     while index < end {
+      // Most of the text has neither a `/` nor a `*`: skip to the next one a word
+      // at a time.
+      if index &+ 8 <= end {
+        let word = UInt64(littleEndian: base.loadUnaligned(fromByteOffset: index, as: UInt64.self))
+        let found = Self.zeroBytes(word ^ Self.slashes) | Self.zeroBytes(word ^ Self.stars)
+        if found == 0 {
+          index &+= 8
+          continue
+        }
+        // The lowest mark is exact; those above it may not be.
+        index &+= found.trailingZeroBitCount &>> 3
+      }
       let byte = text[index]
       if byte == UInt8(ascii: "/"), text[index &+ 1] == UInt8(ascii: "*") {
         if isInComment {
@@ -74,6 +87,16 @@ enum UnparsedSourceText {
       }
     }
     return !isInComment
+  }
+
+  private static var slashes: UInt64 { 0x2F2F_2F2F_2F2F_2F2F }
+  private static var stars: UInt64 { 0x2A2A_2A2A_2A2A_2A2A }
+
+  /// The high bit of the lowest byte of `word` that is zero, possibly with the
+  /// high bits of bytes above it, or zero if no byte is zero.
+  @inline(__always)
+  private static func zeroBytes(_ word: UInt64) -> UInt64 {
+    return (word &- 0x0101_0101_0101_0101) & ~word & 0x8080_8080_8080_8080
   }
 
   /// Whether each newline in `text`, for which `isTextOfParsedTree` is true, is in
