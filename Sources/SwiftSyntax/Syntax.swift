@@ -58,7 +58,7 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
 
   @inline(__always)
   public var root: Self {
-    return Self(arena: arena, dataRef: arena.root)
+    return Self(arena: arena, dataRef: arena.root(of: dataRef))
   }
 
   @inline(__always)
@@ -119,6 +119,11 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
   ///     has a chance to retain it.
   static func forRoot(_ raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> Syntax {
     precondition(rawNodeArena == raw.arenaReference)
+    if let scope = SharedArenaScope.current,
+      let shared = scope._withUnsafeGuaranteedRef({ SyntaxDataArena.shared(in: $0, for: raw) })
+    {
+      return Self(arena: shared.arena, dataRef: shared.root)
+    }
     let arena = SyntaxDataArena.make(raw: raw, rawNodeArena: rawNodeArena)
     return Self(arena: arena, dataRef: arena.root)
   }
@@ -487,6 +492,11 @@ struct SyntaxData: Sendable {
 /// data of the other nodes in slabs, once they are first visited. So a tree whose
 /// children are never visited, like a token or a node made only to become the
 /// child of another, takes one allocation.
+///
+/// The trees whose roots are built in the arena of a
+/// ``RawSyntaxArena/withSharedArena(_:)`` scope share one `SyntaxDataArena`
+/// instead, which holds the data of all their nodes in its slabs, so that such
+/// a tree takes none.
 final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
   struct Header {
     /// Mutex for locking the data when populating layout buffers.
@@ -504,9 +514,26 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
 
     /// What the tree is parsed from, if it is parsed on demand.
     let unparsed: UnparsedSyntax?
+
+    /// Whether this holds the data of the trees built in a scope rather than
+    /// of one tree, whose root is then allocated with the arena.
+    let isShared: Bool
   }
 
-  /// Root node.
+  /// The root of the tree that `dataRef` is in.
+  @inline(__always)
+  func root(of dataRef: SyntaxDataReference) -> SyntaxDataReference {
+    if _fastPath(!header.isShared) {
+      return root
+    }
+    var dataRef = dataRef
+    while let parent = dataRef.pointee.parent {
+      dataRef = parent
+    }
+    return dataRef
+  }
+
+  /// Root node, of an arena that isn't shared.
   var root: SyntaxDataReference {
     return withUnsafeMutablePointerToElements { elements in
       SyntaxDataReference(UnsafePointer(UnsafeMutableRawPointer(elements).assumingMemoryBound(to: SyntaxData.self)))
@@ -525,7 +552,8 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
         mutex: PlatformMutex.create().opaque,
         allocator: BumpPtrAllocatorStorage(initialSlabSize: Self.slabSize(for: raw)),
         rawArena: rawNodeArena,
-        unparsed: nil
+        unparsed: nil,
+        isShared: false
       )
     }
     let arena = unsafeDowncast(buffer, to: SyntaxDataArena.self)
@@ -541,6 +569,62 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     return arena
   }
 
+  /// How much the trees of a scope allocate in a shared arena before the next
+  /// tree starts a new one, so that a node that outlives the scope keeps a
+  /// bounded amount of other trees' data alive with it.
+  private static var sharedByteLimit: Int { 1 << 20 }
+
+  /// If `raw` is in the arena that the nodes of `scope` are built in, the data
+  /// of a new tree with `raw` as its root, in the arena the trees of the scope
+  /// share.
+  @inline(__always)
+  static func shared(
+    in scope: SharedArenaScope,
+    for raw: RawSyntax
+  ) -> (arena: SyntaxDataArena, root: SyntaxDataReference)? {
+    guard scope.isBuilding(in: raw.arenaReference) else {
+      return nil
+    }
+    if let arena = scope.dataArena, let root = arena.makeRoot(raw) {
+      return (arena, root)
+    }
+    let arena = makeShared(rawNodeArena: raw.arenaReference.retained)
+    scope.dataArena = arena
+    return (arena, arena.makeRoot(raw)!)
+  }
+
+  private static func makeShared(rawNodeArena: RetainedRawSyntaxArena) -> SyntaxDataArena {
+    let buffer = Self.create(minimumCapacity: 0) { _ in
+      Header(
+        mutex: PlatformMutex.create().opaque,
+        allocator: BumpPtrAllocatorStorage(initialSlabSize: 4096),
+        rawArena: rawNodeArena,
+        unparsed: nil,
+        isShared: true
+      )
+    }
+    return unsafeDowncast(buffer, to: SyntaxDataArena.self)
+  }
+
+  /// Allocates the data of the root of another tree in this shared arena,
+  /// unless enough was allocated in it to start a new one.
+  private func makeRoot(_ raw: RawSyntax) -> SyntaxDataReference? {
+    let childCount = raw.layoutView?.logicalChildCount ?? 0
+    // Other threads may be visiting the trees in this arena.
+    mutex().lock()
+    defer { mutex().unlock() }
+    return withUnsafeMutablePointerToHeader { header -> SyntaxDataReference? in
+      guard header.pointee.allocator._totalBytesAllocated < Self.sharedByteLimit else {
+        return nil
+      }
+      let allocated = header.pointee.allocator.allocate(
+        byteCount: Self.dataSize(childCount: Int(childCount)),
+        alignment: MemoryLayout<SyntaxData>.alignment
+      ).baseAddress!
+      return Self.initializeData(at: allocated, raw: raw, childCount: childCount, parent: nil, absoluteInfo: .forRoot)
+    }
+  }
+
   /// An arena whose root is only parsed by `parseRoot()`.
   static func make(unparsed: UnparsedSyntax) -> SyntaxDataArena {
     let rootSize = Self.dataSize(childCount: Int(truncatingIfNeeded: SyntaxData.unknownChildCount))
@@ -551,7 +635,8 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
         // Replaced once the size of the tree is known.
         allocator: BumpPtrAllocatorStorage(initialSlabSize: MemoryLayout<SyntaxData>.stride),
         rawArena: nil,
-        unparsed: unparsed
+        unparsed: unparsed,
+        isShared: false
       )
     }
     let arena = unsafeDowncast(buffer, to: SyntaxDataArena.self)

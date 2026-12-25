@@ -324,9 +324,9 @@ extension RawSyntaxArena {
   /// rewriting — are allocated together in one arena instead of each in an arena
   /// of its own.
   ///
-  /// A node built on its own takes an arena, a slab for its memory, and the
-  /// bookkeeping to keep the arenas of its children alive; and gives all of it
-  /// back when it goes away. Code that builds a tree bottom-up,
+  /// A node built on its own takes an arena, a slab for its memory, the data of
+  /// its root, and the bookkeeping to keep the arenas of its children alive; and
+  /// gives all of it back when it goes away. Code that builds a tree bottom-up,
   /// like a macro expansion, does that once per node, although the nodes live
   /// and die together. Within this scope such a node costs the bytes it needs.
   ///
@@ -372,6 +372,7 @@ extension RawSyntaxArena {
       }
       let replacement = RawSyntaxArena(slabSize: Self.sharedArenaSlabSize, isShared: true)
       scope.rawArena = replacement
+      scope.dataArena = nil
       return replacement
     }
   }
@@ -388,8 +389,13 @@ final class SharedArenaScope {
   @exclusivity(unchecked)
   fileprivate(set) var rawArena: RawSyntaxArena
 
+  /// The data of the trees whose root is in `rawArena`, once there is one.
+  @exclusivity(unchecked)
+  var dataArena: SyntaxDataArena?
+
   fileprivate init() {
     self.rawArena = RawSyntaxArena.makeShared()
+    self.dataArena = nil
   }
 
   /// The scope this thread is in, if any. Kept alive by `withSharedArena`.
@@ -399,6 +405,12 @@ final class SharedArenaScope {
       return nil
     }
     return Unmanaged<SharedArenaScope>.fromOpaque(scope)
+  }
+
+  /// Whether `arena` is the one that nodes are currently built in.
+  @inline(__always)
+  func isBuilding(in arena: RawSyntaxArenaRef) -> Bool {
+    return arena == RawSyntaxArenaRef(rawArena)
   }
 }
 
