@@ -257,11 +257,17 @@ class SourceManager {
   /// Caching syntax parser.
   private let syntaxRegistry: ParsedSyntaxRegistry
 
-  /// Syntax added by `add(_:)` method. Keyed by the `id` of the node.
-  private var knownSourceSyntax: [Syntax.ID: KnownSourceSyntax] = [:]
+  /// Syntax added by `add(_:)` method. A request only has a few, so they aren't
+  /// worth a dictionary.
+  private var knownSourceSyntax: [KnownSourceSyntax] = []
 
   init(syntaxRegistry: ParsedSyntaxRegistry) {
     self.syntaxRegistry = syntaxRegistry
+  }
+
+  /// The syntax most recently added by `add(_:)` whose node has the given `id`.
+  private func knownSourceSyntax(for id: Syntax.ID) -> KnownSourceSyntax? {
+    return knownSourceSyntax.last { $0.node.id == id }
   }
 
   /// Convert syntax information to a ``Syntax`` node. The location informations
@@ -282,7 +288,7 @@ class SourceManager {
       languageFeatures: languageFeatures
     )
     var node = foldOperators ? entry.folded : entry.node
-    if foldOperators, knownSourceSyntax[node.id] != nil {
+    if foldOperators, knownSourceSyntax(for: node.id) != nil {
       // The same source was already added, probably from another location. Nodes
       // are told apart by their identity, so use another one if possible.
       node = entry.foldOperators()
@@ -297,7 +303,7 @@ class SourceManager {
       fileName: syntaxInfo.location.fileName
     )
 
-    knownSourceSyntax[node.id] = KnownSourceSyntax(node: node, location: location, source: syntaxInfo.source)
+    knownSourceSyntax.append(KnownSourceSyntax(node: node, location: location, source: syntaxInfo.source))
 
     return node
   }
@@ -308,7 +314,7 @@ class SourceManager {
     of node: Syntax,
     at kind: PositionInSyntaxNode
   ) -> SourcePosition? {
-    guard let base = self.knownSourceSyntax[node.root.id] else {
+    guard let base = knownSourceSyntax(for: node.root.id) else {
       return nil
     }
     let localPosition = node.position(at: kind)
@@ -335,7 +341,7 @@ class SourceManager {
     _ localRange: @autoclosure () -> Range<AbsolutePosition>,
     in node: some SyntaxProtocol
   ) -> SourceRange? {
-    guard let base = self.knownSourceSyntax[node.root.id] else {
+    guard let base = knownSourceSyntax(for: node.root.id) else {
       return nil
     }
     let positionOffset = base.location.offset
@@ -354,7 +360,7 @@ class SourceManager {
     at kind: PositionInSyntaxNode,
     filePathMode: SourceLocationFilePathMode
   ) -> SourceLocation? {
-    guard let base = self.knownSourceSyntax[node.root.id] else {
+    guard let base = knownSourceSyntax(for: node.root.id) else {
       return nil
     }
     let file: String
