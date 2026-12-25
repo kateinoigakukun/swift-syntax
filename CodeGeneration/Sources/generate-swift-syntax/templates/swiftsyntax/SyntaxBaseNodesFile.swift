@@ -145,6 +145,10 @@ let syntaxBaseNodesFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
       """#
     )
 
+    let subtypeCases = SYNTAX_NODES.filter { $0.base == node.kind }
+      .map { "case .\($0.enumCaseCallName):\n    return self.cast(\($0.kind.syntaxType).self)" }
+      .joined(separator: "\n  ")
+
     try! ExtensionDeclSyntax("extension Syntax") {
       DeclSyntax(
         """
@@ -167,7 +171,14 @@ let syntaxBaseNodesFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
         @_unavailableInEmbedded
         public func asProtocol(_: \(node.kind.protocolType).Protocol) -> \(node.kind.protocolType)? {
           #if !hasFeature(Embedded)
-          return self.asProtocol(SyntaxProtocol.self) as? \(node.kind.protocolType)
+          // The nodes of this module that conform are known by their kind. Only
+          // a conformance that is declared elsewhere has to be looked up by the
+          // runtime, which is slow the first time for each kind of node.
+          switch self.raw.kind {
+          \(raw: subtypeCases)
+          default:
+            return self.asProtocol(SyntaxProtocol.self) as? \(node.kind.protocolType)
+          }
           #endif
         }
         """

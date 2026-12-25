@@ -65,7 +65,25 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: BracedSyntax.Protocol) -> BracedSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? BracedSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorBlock:
+      return Syntax(self).cast(AccessorBlockSyntax.self)
+    case .closureExpr:
+      return Syntax(self).cast(ClosureExprSyntax.self)
+    case .codeBlock:
+      return Syntax(self).cast(CodeBlockSyntax.self)
+    case .memberBlock:
+      return Syntax(self).cast(MemberBlockSyntax.self)
+    case .precedenceGroupDecl:
+      return Syntax(self).cast(PrecedenceGroupDeclSyntax.self)
+    case .switchExpr:
+      return Syntax(self).cast(SwitchExprSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? BracedSyntax
+    }
     #endif
   }
 }
@@ -148,7 +166,25 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: DeclGroupSyntax.Protocol) -> DeclGroupSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? DeclGroupSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .actorDecl:
+      return Syntax(self).cast(ActorDeclSyntax.self)
+    case .classDecl:
+      return Syntax(self).cast(ClassDeclSyntax.self)
+    case .enumDecl:
+      return Syntax(self).cast(EnumDeclSyntax.self)
+    case .extensionDecl:
+      return Syntax(self).cast(ExtensionDeclSyntax.self)
+    case .protocolDecl:
+      return Syntax(self).cast(ProtocolDeclSyntax.self)
+    case .structDecl:
+      return Syntax(self).cast(StructDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? DeclGroupSyntax
+    }
     #endif
   }
 }
@@ -219,7 +255,19 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: EffectSpecifiersSyntax.Protocol) -> EffectSpecifiersSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? EffectSpecifiersSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorEffectSpecifiers:
+      return Syntax(self).cast(AccessorEffectSpecifiersSyntax.self)
+    case .functionEffectSpecifiers:
+      return Syntax(self).cast(FunctionEffectSpecifiersSyntax.self)
+    case .typeEffectSpecifiers:
+      return Syntax(self).cast(TypeEffectSpecifiersSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? EffectSpecifiersSyntax
+    }
     #endif
   }
 }
@@ -317,7 +365,17 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: FreestandingMacroExpansionSyntax.Protocol) -> FreestandingMacroExpansionSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? FreestandingMacroExpansionSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .macroExpansionDecl:
+      return Syntax(self).cast(MacroExpansionDeclSyntax.self)
+    case .macroExpansionExpr:
+      return Syntax(self).cast(MacroExpansionExprSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? FreestandingMacroExpansionSyntax
+    }
     #endif
   }
 }
@@ -366,7 +424,35 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: NamedDeclSyntax.Protocol) -> NamedDeclSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? NamedDeclSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .actorDecl:
+      return Syntax(self).cast(ActorDeclSyntax.self)
+    case .associatedTypeDecl:
+      return Syntax(self).cast(AssociatedTypeDeclSyntax.self)
+    case .classDecl:
+      return Syntax(self).cast(ClassDeclSyntax.self)
+    case .enumDecl:
+      return Syntax(self).cast(EnumDeclSyntax.self)
+    case .functionDecl:
+      return Syntax(self).cast(FunctionDeclSyntax.self)
+    case .macroDecl:
+      return Syntax(self).cast(MacroDeclSyntax.self)
+    case .operatorDecl:
+      return Syntax(self).cast(OperatorDeclSyntax.self)
+    case .precedenceGroupDecl:
+      return Syntax(self).cast(PrecedenceGroupDeclSyntax.self)
+    case .protocolDecl:
+      return Syntax(self).cast(ProtocolDeclSyntax.self)
+    case .structDecl:
+      return Syntax(self).cast(StructDeclSyntax.self)
+    case .typeAliasDecl:
+      return Syntax(self).cast(TypeAliasDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? NamedDeclSyntax
+    }
     #endif
   }
 }
@@ -420,7 +506,25 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: MissingNodeSyntax.Protocol) -> MissingNodeSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? MissingNodeSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .missingDecl:
+      return Syntax(self).cast(MissingDeclSyntax.self)
+    case .missingExpr:
+      return Syntax(self).cast(MissingExprSyntax.self)
+    case .missingPattern:
+      return Syntax(self).cast(MissingPatternSyntax.self)
+    case .missingStmt:
+      return Syntax(self).cast(MissingStmtSyntax.self)
+    case .missing:
+      return Syntax(self).cast(MissingSyntax.self)
+    case .missingType:
+      return Syntax(self).cast(MissingTypeSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? MissingNodeSyntax
+    }
     #endif
   }
 }
@@ -477,7 +581,41 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: ParenthesizedSyntax.Protocol) -> ParenthesizedSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? ParenthesizedSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorParameters:
+      return Syntax(self).cast(AccessorParametersSyntax.self)
+    case .closureParameterClause:
+      return Syntax(self).cast(ClosureParameterClauseSyntax.self)
+    case .declModifierDetail:
+      return Syntax(self).cast(DeclModifierDetailSyntax.self)
+    case .declNameArguments:
+      return Syntax(self).cast(DeclNameArgumentsSyntax.self)
+    case .enumCaseParameterClause:
+      return Syntax(self).cast(EnumCaseParameterClauseSyntax.self)
+    case .expressionSegment:
+      return Syntax(self).cast(ExpressionSegmentSyntax.self)
+    case .functionParameterClause:
+      return Syntax(self).cast(FunctionParameterClauseSyntax.self)
+    case .functionType:
+      return Syntax(self).cast(FunctionTypeSyntax.self)
+    case .functionYieldClause:
+      return Syntax(self).cast(FunctionYieldClauseSyntax.self)
+    case .nonisolatedSpecifierArgument:
+      return Syntax(self).cast(NonisolatedSpecifierArgumentSyntax.self)
+    case .poundSourceLocation:
+      return Syntax(self).cast(PoundSourceLocationSyntax.self)
+    case .tupleExpr:
+      return Syntax(self).cast(TupleExprSyntax.self)
+    case .tuplePattern:
+      return Syntax(self).cast(TuplePatternSyntax.self)
+    case .tupleType:
+      return Syntax(self).cast(TupleTypeSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? ParenthesizedSyntax
+    }
     #endif
   }
 }
@@ -523,7 +661,67 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithAttributesSyntax.Protocol) -> WithAttributesSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithAttributesSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorDecl:
+      return Syntax(self).cast(AccessorDeclSyntax.self)
+    case .actorDecl:
+      return Syntax(self).cast(ActorDeclSyntax.self)
+    case .associatedTypeDecl:
+      return Syntax(self).cast(AssociatedTypeDeclSyntax.self)
+    case .attributeClauseFile:
+      return Syntax(self).cast(AttributeClauseFileSyntax.self)
+    case .attributedType:
+      return Syntax(self).cast(AttributedTypeSyntax.self)
+    case .classDecl:
+      return Syntax(self).cast(ClassDeclSyntax.self)
+    case .closureParameter:
+      return Syntax(self).cast(ClosureParameterSyntax.self)
+    case .closureSignature:
+      return Syntax(self).cast(ClosureSignatureSyntax.self)
+    case .deinitializerDecl:
+      return Syntax(self).cast(DeinitializerDeclSyntax.self)
+    case .editorPlaceholderDecl:
+      return Syntax(self).cast(EditorPlaceholderDeclSyntax.self)
+    case .enumCaseDecl:
+      return Syntax(self).cast(EnumCaseDeclSyntax.self)
+    case .enumDecl:
+      return Syntax(self).cast(EnumDeclSyntax.self)
+    case .extensionDecl:
+      return Syntax(self).cast(ExtensionDeclSyntax.self)
+    case .functionDecl:
+      return Syntax(self).cast(FunctionDeclSyntax.self)
+    case .functionParameter:
+      return Syntax(self).cast(FunctionParameterSyntax.self)
+    case .genericParameter:
+      return Syntax(self).cast(GenericParameterSyntax.self)
+    case .importDecl:
+      return Syntax(self).cast(ImportDeclSyntax.self)
+    case .initializerDecl:
+      return Syntax(self).cast(InitializerDeclSyntax.self)
+    case .macroDecl:
+      return Syntax(self).cast(MacroDeclSyntax.self)
+    case .macroExpansionDecl:
+      return Syntax(self).cast(MacroExpansionDeclSyntax.self)
+    case .missingDecl:
+      return Syntax(self).cast(MissingDeclSyntax.self)
+    case .precedenceGroupDecl:
+      return Syntax(self).cast(PrecedenceGroupDeclSyntax.self)
+    case .protocolDecl:
+      return Syntax(self).cast(ProtocolDeclSyntax.self)
+    case .structDecl:
+      return Syntax(self).cast(StructDeclSyntax.self)
+    case .subscriptDecl:
+      return Syntax(self).cast(SubscriptDeclSyntax.self)
+    case .typeAliasDecl:
+      return Syntax(self).cast(TypeAliasDeclSyntax.self)
+    case .variableDecl:
+      return Syntax(self).cast(VariableDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithAttributesSyntax
+    }
     #endif
   }
 }
@@ -569,7 +767,31 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithCodeBlockSyntax.Protocol) -> WithCodeBlockSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithCodeBlockSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .catchClause:
+      return Syntax(self).cast(CatchClauseSyntax.self)
+    case .deferStmt:
+      return Syntax(self).cast(DeferStmtSyntax.self)
+    case .doExpr:
+      return Syntax(self).cast(DoExprSyntax.self)
+    case .doStmt:
+      return Syntax(self).cast(DoStmtSyntax.self)
+    case .forStmt:
+      return Syntax(self).cast(ForStmtSyntax.self)
+    case .guardStmt:
+      return Syntax(self).cast(GuardStmtSyntax.self)
+    case .ifExpr:
+      return Syntax(self).cast(IfExprSyntax.self)
+    case .repeatStmt:
+      return Syntax(self).cast(RepeatStmtSyntax.self)
+    case .whileStmt:
+      return Syntax(self).cast(WhileStmtSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithCodeBlockSyntax
+    }
     #endif
   }
 }
@@ -625,7 +847,31 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithGenericParametersSyntax.Protocol) -> WithGenericParametersSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithGenericParametersSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .actorDecl:
+      return Syntax(self).cast(ActorDeclSyntax.self)
+    case .classDecl:
+      return Syntax(self).cast(ClassDeclSyntax.self)
+    case .enumDecl:
+      return Syntax(self).cast(EnumDeclSyntax.self)
+    case .functionDecl:
+      return Syntax(self).cast(FunctionDeclSyntax.self)
+    case .initializerDecl:
+      return Syntax(self).cast(InitializerDeclSyntax.self)
+    case .macroDecl:
+      return Syntax(self).cast(MacroDeclSyntax.self)
+    case .structDecl:
+      return Syntax(self).cast(StructDeclSyntax.self)
+    case .subscriptDecl:
+      return Syntax(self).cast(SubscriptDeclSyntax.self)
+    case .typeAliasDecl:
+      return Syntax(self).cast(TypeAliasDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithGenericParametersSyntax
+    }
     #endif
   }
 }
@@ -671,7 +917,63 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithModifiersSyntax.Protocol) -> WithModifiersSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithModifiersSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorDecl:
+      return Syntax(self).cast(AccessorDeclSyntax.self)
+    case .actorDecl:
+      return Syntax(self).cast(ActorDeclSyntax.self)
+    case .associatedTypeDecl:
+      return Syntax(self).cast(AssociatedTypeDeclSyntax.self)
+    case .attributeClauseFile:
+      return Syntax(self).cast(AttributeClauseFileSyntax.self)
+    case .classDecl:
+      return Syntax(self).cast(ClassDeclSyntax.self)
+    case .closureParameter:
+      return Syntax(self).cast(ClosureParameterSyntax.self)
+    case .deinitializerDecl:
+      return Syntax(self).cast(DeinitializerDeclSyntax.self)
+    case .editorPlaceholderDecl:
+      return Syntax(self).cast(EditorPlaceholderDeclSyntax.self)
+    case .enumCaseDecl:
+      return Syntax(self).cast(EnumCaseDeclSyntax.self)
+    case .enumCaseParameter:
+      return Syntax(self).cast(EnumCaseParameterSyntax.self)
+    case .enumDecl:
+      return Syntax(self).cast(EnumDeclSyntax.self)
+    case .extensionDecl:
+      return Syntax(self).cast(ExtensionDeclSyntax.self)
+    case .functionDecl:
+      return Syntax(self).cast(FunctionDeclSyntax.self)
+    case .functionParameter:
+      return Syntax(self).cast(FunctionParameterSyntax.self)
+    case .importDecl:
+      return Syntax(self).cast(ImportDeclSyntax.self)
+    case .initializerDecl:
+      return Syntax(self).cast(InitializerDeclSyntax.self)
+    case .macroDecl:
+      return Syntax(self).cast(MacroDeclSyntax.self)
+    case .macroExpansionDecl:
+      return Syntax(self).cast(MacroExpansionDeclSyntax.self)
+    case .missingDecl:
+      return Syntax(self).cast(MissingDeclSyntax.self)
+    case .precedenceGroupDecl:
+      return Syntax(self).cast(PrecedenceGroupDeclSyntax.self)
+    case .protocolDecl:
+      return Syntax(self).cast(ProtocolDeclSyntax.self)
+    case .structDecl:
+      return Syntax(self).cast(StructDeclSyntax.self)
+    case .subscriptDecl:
+      return Syntax(self).cast(SubscriptDeclSyntax.self)
+    case .typeAliasDecl:
+      return Syntax(self).cast(TypeAliasDeclSyntax.self)
+    case .variableDecl:
+      return Syntax(self).cast(VariableDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithModifiersSyntax
+    }
     #endif
   }
 }
@@ -717,7 +1019,21 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithOptionalCodeBlockSyntax.Protocol) -> WithOptionalCodeBlockSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithOptionalCodeBlockSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .accessorDecl:
+      return Syntax(self).cast(AccessorDeclSyntax.self)
+    case .deinitializerDecl:
+      return Syntax(self).cast(DeinitializerDeclSyntax.self)
+    case .functionDecl:
+      return Syntax(self).cast(FunctionDeclSyntax.self)
+    case .initializerDecl:
+      return Syntax(self).cast(InitializerDeclSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithOptionalCodeBlockSyntax
+    }
     #endif
   }
 }
@@ -763,7 +1079,21 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithStatementsSyntax.Protocol) -> WithStatementsSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithStatementsSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .closureExpr:
+      return Syntax(self).cast(ClosureExprSyntax.self)
+    case .codeBlock:
+      return Syntax(self).cast(CodeBlockSyntax.self)
+    case .sourceFile:
+      return Syntax(self).cast(SourceFileSyntax.self)
+    case .switchCase:
+      return Syntax(self).cast(SwitchCaseSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithStatementsSyntax
+    }
     #endif
   }
 }
@@ -812,7 +1142,71 @@ extension SyntaxProtocol {
   @_unavailableInEmbedded
   public func asProtocol(_: WithTrailingCommaSyntax.Protocol) -> WithTrailingCommaSyntax? {
     #if !hasFeature(Embedded)
-    return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithTrailingCommaSyntax
+    // The nodes of this module that conform are known by their kind. Only
+    // a conformance that is declared elsewhere has to be looked up by the
+    // runtime, which is slow the first time for each kind of node.
+    switch self.raw.kind {
+    case .arrayElement:
+      return Syntax(self).cast(ArrayElementSyntax.self)
+    case .availabilityArgument:
+      return Syntax(self).cast(AvailabilityArgumentSyntax.self)
+    case .catchItem:
+      return Syntax(self).cast(CatchItemSyntax.self)
+    case .closureCapture:
+      return Syntax(self).cast(ClosureCaptureSyntax.self)
+    case .closureParameter:
+      return Syntax(self).cast(ClosureParameterSyntax.self)
+    case .closureShorthandParameter:
+      return Syntax(self).cast(ClosureShorthandParameterSyntax.self)
+    case .conditionElement:
+      return Syntax(self).cast(ConditionElementSyntax.self)
+    case .dictionaryElement:
+      return Syntax(self).cast(DictionaryElementSyntax.self)
+    case .differentiabilityArgument:
+      return Syntax(self).cast(DifferentiabilityArgumentSyntax.self)
+    case .documentationAttributeArgument:
+      return Syntax(self).cast(DocumentationAttributeArgumentSyntax.self)
+    case .enumCaseElement:
+      return Syntax(self).cast(EnumCaseElementSyntax.self)
+    case .enumCaseParameter:
+      return Syntax(self).cast(EnumCaseParameterSyntax.self)
+    case .functionParameter:
+      return Syntax(self).cast(FunctionParameterSyntax.self)
+    case .functionYield:
+      return Syntax(self).cast(FunctionYieldSyntax.self)
+    case .genericArgument:
+      return Syntax(self).cast(GenericArgumentSyntax.self)
+    case .genericParameter:
+      return Syntax(self).cast(GenericParameterSyntax.self)
+    case .genericRequirement:
+      return Syntax(self).cast(GenericRequirementSyntax.self)
+    case .inheritedType:
+      return Syntax(self).cast(InheritedTypeSyntax.self)
+    case .labeledExpr:
+      return Syntax(self).cast(LabeledExprSyntax.self)
+    case .labeledSpecializeArgument:
+      return Syntax(self).cast(LabeledSpecializeArgumentSyntax.self)
+    case .lifetimeSpecifierArgument:
+      return Syntax(self).cast(LifetimeSpecifierArgumentSyntax.self)
+    case .patternBinding:
+      return Syntax(self).cast(PatternBindingSyntax.self)
+    case .platformVersionItem:
+      return Syntax(self).cast(PlatformVersionItemSyntax.self)
+    case .precedenceGroupName:
+      return Syntax(self).cast(PrecedenceGroupNameSyntax.self)
+    case .primaryAssociatedType:
+      return Syntax(self).cast(PrimaryAssociatedTypeSyntax.self)
+    case .specializeTargetFunctionArgument:
+      return Syntax(self).cast(SpecializeTargetFunctionArgumentSyntax.self)
+    case .switchCaseItem:
+      return Syntax(self).cast(SwitchCaseItemSyntax.self)
+    case .tuplePatternElement:
+      return Syntax(self).cast(TuplePatternElementSyntax.self)
+    case .tupleTypeElement:
+      return Syntax(self).cast(TupleTypeElementSyntax.self)
+    default:
+      return Syntax(self).asProtocol(SyntaxProtocol.self) as? WithTrailingCommaSyntax
+    }
     #endif
   }
 }

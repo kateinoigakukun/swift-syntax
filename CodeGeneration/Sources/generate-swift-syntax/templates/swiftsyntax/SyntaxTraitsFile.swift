@@ -70,6 +70,11 @@ let syntaxTraitsFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
         """
       )
 
+      let conformerCases = SYNTAX_NODES.compactMap(\.layoutNode)
+        .filter { $0.traits.contains(trait.traitName) }
+        .map { "case .\($0.enumCaseCallName): return Syntax(self).cast(\($0.kind.syntaxType).self)" }
+        .joined(separator: "\n")
+
       DeclSyntax(
         """
         /// Return the non-type erased version of this syntax node if it conforms to
@@ -81,7 +86,14 @@ let syntaxTraitsFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
         @_unavailableInEmbedded
         public func asProtocol(_: \(trait.protocolName).Protocol) -> \(trait.protocolName)? {
           #if !hasFeature(Embedded)
-          return Syntax(self).asProtocol(SyntaxProtocol.self) as? \(trait.protocolName)
+          // The nodes of this module that conform are known by their kind. Only
+          // a conformance that is declared elsewhere has to be looked up by the
+          // runtime, which is slow the first time for each kind of node.
+          switch self.raw.kind {
+          \(raw: conformerCases)
+          default:
+            return Syntax(self).asProtocol(SyntaxProtocol.self) as? \(trait.protocolName)
+          }
           #endif
         }
         """
