@@ -35,7 +35,6 @@ extension Lexer {
     @_spi(Testing)
     public init() {
       self.allocator = BumpPtrAllocator(initialSlabSize: 256)
-      self.nodesOnEmptyStack.reserveCapacity(Self.nodesOnEmptyStackLimit)
     }
   }
 
