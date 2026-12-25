@@ -82,6 +82,9 @@ class ParsedSyntaxRegistry {
     /// Folds the operators of `node` anew. Unlike `folded`, this doesn't return
     /// the same node every time if there is anything to fold.
     func foldOperators() -> Syntax {
+      guard node.hasSequenceExpr else {
+        return node
+      }
       return OperatorTable.standardOperators.foldAll(node, errorHandler: { _ in /*ignore*/ })
     }
   }
