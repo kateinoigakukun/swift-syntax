@@ -46,9 +46,14 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
     @_transparent unsafeAddress { dataRef.pointer }
   }
 
+  /// The raw node of this node. If this is a node made from source text that has
+  /// not been parsed yet, this parses it.
   @inline(__always)
   var raw: RawSyntax {
-    data.raw
+    if let raw = SyntaxDataArena.rawIfParsed(dataRef) {
+      return raw
+    }
+    return arena.parseRoot()
   }
 
   @inline(__always)
@@ -79,10 +84,8 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
   }
 
   public var id: SyntaxIdentifier {
-    // This var is a workaround for a potential compiler bug (rdar://141977987)
-    let rootDataRef = arena.root
     return SyntaxIdentifier(
-      rootId: rootDataRef.pointee.raw.id,
+      rootId: root.raw.id,
       indexInTree: SyntaxIdentifier.SyntaxIndexInTree(indexInTree: absoluteInfo.indexInTree)
     )
   }
@@ -122,6 +125,30 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
 
   static func forRoot(_ raw: RawSyntax, rawNodeArena: RawSyntaxArena) -> Syntax {
     return forRoot(raw, rawNodeArena: RetainedRawSyntaxArena(rawNodeArena))
+  }
+
+  /// Creates a ``Syntax`` for the root of the tree that parsing `unparsed` gives,
+  /// which is only parsed once anything but its text is needed.
+  @_spi(RawSyntax)
+  public init(unparsed: UnparsedSyntax) {
+    let arena = SyntaxDataArena.make(unparsed: unparsed)
+    self.init(arena: arena, dataRef: arena.root)
+  }
+
+  /// If this node is the root of a tree made with ``init(unparsed:)``, the source
+  /// text it was made from, whether or not it has been parsed in the meantime.
+  @_spi(RawSyntax)
+  public var unparsedSourceText: [UInt8]? {
+    return unparsed?.sourceText
+  }
+
+  /// If this node is the root of a tree made with ``init(unparsed:)``, what it was
+  /// made from.
+  var unparsed: UnparsedSyntax? {
+    guard let unparsed = arena.unparsed, dataRef.pointer == arena.root.pointer else {
+      return nil
+    }
+    return unparsed
   }
 
   /// References to the children data.
@@ -362,7 +389,56 @@ extension Syntax {
   /// Retrieve the syntax text as an array of bytes that models the input
   /// source even in the presence of invalid UTF-8.
   public var syntaxTextBytes: [UInt8] {
-    return raw.syntaxTextBytes
+    return unparsedSourceText ?? raw.syntaxTextBytes
+  }
+
+  /// ``unparsedSourceText`` as a string, unless it contains invalid UTF-8, which
+  /// is repaired one token at a time.
+  var unparsedDescription: String? {
+    guard let text = unparsedSourceText else {
+      return nil
+    }
+    let description = String(decoding: text, as: UTF8.self)
+    return description.utf8.count == text.count ? description : nil
+  }
+}
+
+/// Source text together with the way to parse it, to make a ``Syntax`` node that
+/// is parsed on demand.
+///
+/// Much of the syntax that a macro builds with string interpolations is only ever
+/// interpolated into other syntax or printed as the result of the expansion, for
+/// which its text is enough.
+@_spi(RawSyntax)
+public final class UnparsedSyntax: Sendable {
+  let sourceText: [UInt8]
+  let parse: @Sendable ([UInt8]) -> Syntax
+
+  /// - Parameters:
+  ///   - sourceText: The source text.
+  ///     It must not end with trivia.
+  ///   - parse: Parses `sourceText` and returns the root of the tree. The text of
+  ///     this tree has to be exactly `sourceText`.
+  public init(sourceText: [UInt8], parse: @escaping @Sendable ([UInt8]) -> Syntax) {
+    self.sourceText = sourceText
+    self.parse = parse
+  }
+
+  /// Whether `sourceText` certainly doesn't start with trivia. (It never ends with
+  /// trivia.)
+  var startsWithToken: Bool {
+    guard let first = sourceText.first else {
+      return true
+    }
+    switch first {
+    case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+      UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), UInt8(ascii: "."), UInt8(ascii: "@"),
+      UInt8(ascii: "#"), UInt8(ascii: "\""), UInt8(ascii: "("), UInt8(ascii: "["), UInt8(ascii: "{"),
+      UInt8(ascii: "$"), UInt8(ascii: "`"), UInt8(ascii: "&"), UInt8(ascii: "-"), UInt8(ascii: "!"):
+      return true
+    default:
+      return false
+    }
   }
 }
 
@@ -373,16 +449,30 @@ typealias SyntaxDataReferenceBuffer = ArenaAllocatedBufferPointer<SyntaxDataRefe
 ///
 /// - Note: This type must be trivial as it is allocated by ‘BumpPtrAllocator’.
 struct SyntaxData: Sendable {
-  /// Underlying node of the `Syntax` node.
-  let raw: RawSyntax
+  /// Underlying node of the `Syntax` node. `nil` only for the root of a tree that
+  /// has not been parsed yet.
+  ///
+  /// - Important: This is the first field, which `SyntaxDataArena` accesses as an
+  ///   `AtomicPointer` where the node can be the root.
+  fileprivate let parsedRaw: RawSyntax?
+
+  /// - Precondition: This is not the data of a root node, which may not have been
+  ///   parsed. Use `Syntax.raw` for that.
+  var raw: RawSyntax {
+    parsedRaw!
+  }
+
   /// Reference to the parent data. Or `nil` if this is the root.
   let parent: SyntaxDataReference?
   /// Index and position info in the tree.
   let absoluteInfo: AbsoluteSyntaxInfo
   /// Length of the children layout.
-  /// This is a cached information, equals to `raw.layoutView?.logicalChildCount ?? 0`.
+  /// This is a cached information, equals to `raw.layoutView?.logicalChildCount ?? 0`,
+  /// or `unknownChildCount` for the root of a tree made from unparsed source text.
   /// This 4 bytes fits nicely after the 12 bytes `absoluteInfo`.
   let childCount: UInt32
+
+  static let unknownChildCount = UInt32.max
 
   // If the childCount > 0, a pointer to the layout buffer (`UnsafePointer<SyntaxDataReference?>?`) is tail allocated.
 }
@@ -404,8 +494,12 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     /// while `mutex` is held.
     var allocator: BumpPtrAllocatorStorage
 
-    /// Retaining reference to the arena of the _root_ ``RawSyntax``
-    let rawArena: RetainedRawSyntaxArena
+    /// Retaining reference to the arena of the _root_ ``RawSyntax``. `nil` while
+    /// the tree has not been parsed. Mutated only while `mutex` is held.
+    var rawArena: RetainedRawSyntaxArena?
+
+    /// What the tree is parsed from, if it is parsed on demand.
+    let unparsed: UnparsedSyntax?
   }
 
   /// Root node.
@@ -426,14 +520,95 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
       Header(
         mutex: PlatformMutex.create().opaque,
         allocator: BumpPtrAllocatorStorage(initialSlabSize: Self.slabSize(for: raw)),
-        rawArena: rawNodeArena
+        rawArena: rawNodeArena,
+        unparsed: nil
       )
     }
     let arena = unsafeDowncast(buffer, to: SyntaxDataArena.self)
     arena.withUnsafeMutablePointerToElements { elements in
-      Self.initializeData(at: UnsafeMutableRawPointer(elements), raw: raw, parent: nil, absoluteInfo: .forRoot(raw))
+      Self.initializeData(
+        at: UnsafeMutableRawPointer(elements),
+        raw: raw,
+        childCount: raw.layoutView?.logicalChildCount ?? 0,
+        parent: nil,
+        absoluteInfo: .forRoot
+      )
     }
     return arena
+  }
+
+  /// An arena whose root is only parsed by `parseRoot()`.
+  static func make(unparsed: UnparsedSyntax) -> SyntaxDataArena {
+    let rootSize = Self.dataSize(childCount: Int(truncatingIfNeeded: SyntaxData.unknownChildCount))
+    let wordSize = MemoryLayout<UInt>.stride
+    let buffer = Self.create(minimumCapacity: (rootSize + wordSize - 1) / wordSize) { _ in
+      Header(
+        mutex: PlatformMutex.create().opaque,
+        // Replaced once the size of the tree is known.
+        allocator: BumpPtrAllocatorStorage(initialSlabSize: MemoryLayout<SyntaxData>.stride),
+        rawArena: nil,
+        unparsed: unparsed
+      )
+    }
+    let arena = unsafeDowncast(buffer, to: SyntaxDataArena.self)
+    arena.withUnsafeMutablePointerToElements { elements in
+      Self.initializeData(
+        at: UnsafeMutableRawPointer(elements),
+        raw: nil,
+        childCount: SyntaxData.unknownChildCount,
+        parent: nil,
+        absoluteInfo: .forRoot
+      )
+    }
+    return arena
+  }
+
+  var unparsed: UnparsedSyntax? {
+    header.unparsed
+  }
+
+  /// The raw node of the given node, or `nil` if it is the root of a tree that has
+  /// not been parsed yet.
+  @inline(__always)
+  static func rawIfParsed(_ dataRef: SyntaxDataReference) -> RawSyntax? {
+    // Another thread may be parsing the tree, so this has to be an atomic load.
+    let raw = swiftsyntax_atomic_pointer_get(
+      UnsafeRawPointer(dataRef.pointer).assumingMemoryBound(to: AtomicPointer.self)
+    )
+    return raw.map { RawSyntax(pointer: ArenaAllocatedPointer($0.assumingMemoryBound(to: RawSyntaxData.self))) }
+  }
+
+  /// Parses the source text this tree is made from, unless that already happened,
+  /// and returns the root's raw node.
+  @inline(never)
+  func parseRoot() -> RawSyntax {
+    mutex().lock()
+    defer { mutex().unlock() }
+
+    // Maybe some other thread parsed it before this one acquired the lock.
+    if let raw = Self.rawIfParsed(root) {
+      return raw
+    }
+    let unparsed = header.unparsed!
+    let parsed = unparsed.parse(unparsed.sourceText)
+    let raw = parsed.raw
+    precondition(!parsed.hasParent, "parsing has to return the root of a tree")
+    assert(
+      raw.syntaxTextBytes == unparsed.sourceText,
+      "the parsed tree has a different text: \(raw.description)"
+    )
+    withUnsafeMutablePointerToHeader { header in
+      // Nothing has been allocated before the root is parsed.
+      header.pointee.allocator = BumpPtrAllocatorStorage(initialSlabSize: Self.slabSize(for: raw))
+      header.pointee.rawArena = raw.arenaReference.retained
+    }
+    withUnsafeMutablePointerToElements { elements in
+      swiftsyntax_atomic_pointer_set(
+        UnsafeMutableRawPointer(elements).assumingMemoryBound(to: AtomicPointer.self),
+        UnsafeRawPointer(raw.pointer.pointer)
+      )
+    }
+    return raw
   }
 
   deinit {
@@ -447,7 +622,11 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
   ///
   /// The layout buffer is created and cached when it's first accessed.
   func layout(for parent: SyntaxDataReference) -> SyntaxDataReferenceBuffer {
-    let childCount = Int(truncatingIfNeeded: parent.pointee.childCount)
+    var childCount = Int(truncatingIfNeeded: parent.pointee.childCount)
+    if parent.pointee.childCount == SyntaxData.unknownChildCount {
+      let raw = Self.rawIfParsed(parent) ?? parseRoot()
+      childCount = raw.layoutView.map { Int($0.logicalChildCount) } ?? 0
+    }
 
     // Return empty buffer for the node with no children.
     guard childCount != 0 else {
@@ -615,27 +794,32 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     let totalSize = dataSize(childCount: childCount)
     let alignment = MemoryLayout<SyntaxData>.alignment
     let allocated = allocator.allocate(byteCount: totalSize, alignment: alignment).baseAddress!
-    return initializeData(at: allocated, raw: raw, parent: parent, absoluteInfo: absoluteInfo)
+    return initializeData(
+      at: allocated,
+      raw: raw,
+      childCount: UInt32(truncatingIfNeeded: childCount),
+      parent: parent,
+      absoluteInfo: absoluteInfo
+    )
   }
 
   /// Initialize `SyntaxData` with the trailing pointer storage for the references
   /// to the children at `allocated`, which has room for `dataSize(childCount:)`.
   private static func initializeData(
     at allocated: UnsafeMutableRawPointer,
-    raw: RawSyntax,
+    raw: RawSyntax?,
+    childCount: UInt32,
     parent: SyntaxDataReference?,
     absoluteInfo: AbsoluteSyntaxInfo
   ) -> SyntaxDataReference {
-    let childCount = raw.layoutView.map { Int($0.logicalChildCount) } ?? 0
-
     // Initialize the data.
     let dataRef = allocated.bindMemory(to: SyntaxData.self, capacity: 1)
     dataRef.initialize(
       to: SyntaxData(
-        raw: raw,
+        parsedRaw: raw,
         parent: parent,
         absoluteInfo: absoluteInfo,
-        childCount: UInt32(truncatingIfNeeded: childCount)
+        childCount: childCount
       )
     )
 

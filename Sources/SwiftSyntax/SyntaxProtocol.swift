@@ -549,20 +549,27 @@ extension SyntaxProtocol {
   /// byte-accurate representation of this node in the presence of
   /// invalid UTF-8.
   public var description: String {
-    return Syntax(self).raw.description
+    let node = Syntax(self)
+    return node.unparsedDescription ?? node.raw.description
   }
 
   /// Retrieve the syntax text as an array of bytes that models the input
   /// source even in the presence of invalid UTF-8.
   public var syntaxTextBytes: [UInt8] {
-    return Syntax(self).raw.syntaxTextBytes
+    let node = Syntax(self)
+    return node.unparsedSourceText ?? node.raw.syntaxTextBytes
   }
 
   /// Prints the raw value of this node to the provided stream.
   /// - Parameter stream: The stream to which to print the raw tree.
   public func write<Target>(to stream: inout Target)
   where Target: TextOutputStream {
-    Syntax(self).raw.write(to: &stream)
+    let node = Syntax(self)
+    if let description = node.unparsedDescription {
+      stream.write(description)
+    } else {
+      node.raw.write(to: &stream)
+    }
   }
 
   /// A copy of this node without the leading trivia of the first token in the
@@ -570,6 +577,10 @@ extension SyntaxProtocol {
   ///
   /// The trimmed node is detached from its parent.
   public var trimmed: Self {
+    if let unparsed = Syntax(self).unparsed, unparsed.startsWithToken {
+      // There is nothing to trim, which is known without parsing the source text.
+      return self
+    }
     // Replace both trivia in the raw tree, so only one new tree is created.
     return withExtendedLifetime(self) {
       var raw = self.raw

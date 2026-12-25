@@ -16,6 +16,7 @@ add_swift_syntax_library(SwiftSyntaxBuilder
   Syntax+StringInterpolation.swift
   SyntaxNodeWithBody.swift
   SyntaxParsable+ExpressibleByStringInterpolation.swift
+  UnparsedSourceText.swift
   ValidatingSyntaxNodes.swift
   WithTrailingCommaSyntax+EnsuringTrailingComma.swift
 

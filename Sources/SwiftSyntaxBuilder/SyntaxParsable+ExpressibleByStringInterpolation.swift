@@ -78,21 +78,45 @@ extension SyntaxParseable {
   ///              be logged using OSLog on Darwin platforms.
   public init(stringInterpolation: SyntaxStringInterpolation) {
     let source = stringInterpolation.sourceText
-    let cache = InterpolatedSyntaxCache.shared
-    let key = InterpolatedSyntaxCache.Key(type: Self.self, source: source)
-    if let key, let cached = cache.lookup(key) {
-      self = cached.copyingRoot().cast(Self.self)
-    } else {
-      self = source.withUnsafeBufferPointer { buffer in
-        Parser.withParser(source: buffer) { Self.parse(from: &$0) }
-      }
-      if let key, !self.hasError, self.raw.layoutView != nil {
-        cache.store(Syntax(self), for: key)
-      }
+    #if canImport(OSLog) && !SWIFTSYNTAX_NO_OSLOG_DEPENDENCY
+    // Errors are logged, so the source has to be parsed to find them.
+    let parsesOnDemand = false
+    #else
+    let parsesOnDemand = source.withUnsafeBufferPointer { UnparsedSourceText.isTextOfParsedTree($0) }
+    #endif
+    if parsesOnDemand {
+      let unparsed = UnparsedSyntax(sourceText: source) { Syntax(Self.parseInterpolated($0)) }
+      self = Self.uncheckedCast(Syntax(unparsed: unparsed))
+      return
     }
+    self = Self.parseInterpolated(source)
     if self.hasError {
       self.logStringInterpolationParsingError()
     }
+  }
+
+  /// `node`, which is known to be the result of parsing a `Self`, as a `Self`
+  /// without looking at its kind, which would parse it.
+  private static func uncheckedCast(_ node: Syntax) -> Self {
+    // Every syntax node is a struct whose only stored property is a `Syntax`.
+    precondition(MemoryLayout<Self>.size == MemoryLayout<Syntax>.size)
+    return unsafeBitCast(node, to: Self.self)
+  }
+
+  /// Parses the source text of a string interpolation.
+  private static func parseInterpolated(_ source: [UInt8]) -> Self {
+    let cache = InterpolatedSyntaxCache.shared
+    let key = InterpolatedSyntaxCache.Key(type: Self.self, source: source)
+    if let key, let cached = cache.lookup(key) {
+      return cached.copyingRoot().cast(Self.self)
+    }
+    let node = source.withUnsafeBufferPointer { buffer in
+      Parser.withParser(source: buffer) { Self.parse(from: &$0) }
+    }
+    if let key, !node.hasError, node.raw.layoutView != nil {
+      cache.store(Syntax(node), for: key)
+    }
+    return node
   }
 }
 

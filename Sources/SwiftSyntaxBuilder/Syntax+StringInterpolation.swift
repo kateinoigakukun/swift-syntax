@@ -101,6 +101,11 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
   public mutating func appendInterpolation<Node: SyntaxProtocol>(
     _ node: Node
   ) {
+    // The text of a node that has not been parsed yet is known without parsing it.
+    if let text = Syntax(node).unparsedSourceText, appendUnparsed(text, indentation: lastIndentation) {
+      self.lastIndentation = nil
+      return
+    }
     let indentedNode: Node
     if let lastIndentation {
       indentedNode = node.indented(by: lastIndentation)
@@ -109,6 +114,38 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
     }
     sourceText.append(contentsOf: indentedNode.syntaxTextBytes)
     self.lastIndentation = nil
+  }
+
+  /// Appends the text that indenting the tree parsed from `text` by `indentation`
+  /// gives. Returns `false`, without appending anything, if that needs the tree.
+  private mutating func appendUnparsed(_ text: [UInt8], indentation: Trivia?) -> Bool {
+    guard let indentation else {
+      sourceText.append(contentsOf: text)
+      return true
+    }
+    return text.withUnsafeBufferPointer { text in
+      guard UnparsedSourceText.newlinesAreNewlineTrivia(text) else {
+        return false
+      }
+      let indentation = Array(indentation.description.utf8)
+      // Indent the line after each sequence of newlines, unless there is none.
+      var lineStart = 0
+      var index = 0
+      while index < text.count {
+        if text[index] != UInt8(ascii: "\n") {
+          index &+= 1
+          continue
+        }
+        repeat {
+          index &+= 1
+        } while index < text.count && text[index] == UInt8(ascii: "\n")
+        sourceText.append(contentsOf: UnsafeBufferPointer(rebasing: text[lineStart..<index]))
+        sourceText.append(contentsOf: indentation)
+        lineStart = index
+      }
+      sourceText.append(contentsOf: UnsafeBufferPointer(rebasing: text[lineStart...]))
+      return true
+    }
   }
 
   /// Append an optional syntax node to the interpolation.
@@ -126,7 +163,11 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
   }
 
   public mutating func appendInterpolation<T>(raw value: T) {
-    sourceText.append(contentsOf: String(describing: value).utf8)
+    if T.self == String.self {
+      sourceText.append(contentsOf: (value as! String).utf8)
+    } else {
+      sourceText.append(contentsOf: String(describing: value).utf8)
+    }
     self.lastIndentation = nil
   }
 
