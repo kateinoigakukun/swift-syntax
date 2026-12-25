@@ -22,6 +22,7 @@ add_swift_syntax_library(SwiftSyntax
   SourceEdit.swift
   SourceLength.swift
   SourceLocation.swift
+  PlainLiterals.swift
   SourceTemplate.swift
   SourcePresence.swift
   SwiftSyntaxCompatibility.swift

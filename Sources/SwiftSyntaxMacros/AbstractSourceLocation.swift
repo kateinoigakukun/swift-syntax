@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
+@_spi(RawSyntax) public import SwiftSyntax
 import SwiftSyntaxBuilder
 
 /// Abstractly represents a source location in the macro.
@@ -55,15 +55,8 @@ public struct AbstractSourceLocation: Sendable {
         return nil
       }
     }
-    let segment = StringSegmentSyntax(content: .stringSegment(value))
-    return ExprSyntax(
-      StringLiteralExprSyntax(
-        openingQuote: .stringQuoteToken(),
-        // Like the parser, use one segment even if it's empty.
-        segments: [.stringSegment(segment)],
-        closingQuote: .stringQuoteToken()
-      )
-    )
+    // Like the parser, use one segment even if it's empty.
+    return ExprSyntax(StringLiteralExprSyntax(singleSegmentContent: value))
   }
 
   /// The integer literal expression for a non-negative `value`.
@@ -71,6 +64,6 @@ public struct AbstractSourceLocation: Sendable {
     guard value >= 0 else {
       return nil
     }
-    return ExprSyntax(IntegerLiteralExprSyntax(literal: .integerLiteral(String(value))))
+    return ExprSyntax(IntegerLiteralExprSyntax(literalText: String(value)))
   }
 }
