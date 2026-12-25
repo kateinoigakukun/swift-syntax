@@ -1110,6 +1110,17 @@ extension JSONMapValue {
     return self.asString() == str
   }
 
+  /// Same as `equals(to:)`, for a constant, which doesn't need to be made a
+  /// 'Swift.String'.
+  @inline(__always)
+  func equals(toConstant str: StaticString) -> Bool {
+    if self.is(.asciiSimpleString) {
+      let count = data[2]
+      return count == str.utf8CodeUnitCount && memcmp(valueBuffer().baseAddress!, str.utf8Start, count) == 0
+    }
+    return self.equals(to: str.description)
+  }
+
   @inline(__always)
   func asFloatingPoint<Floating: BinaryFloatingPoint>(_: Floating.Type) -> Floating? {
     return _JSONNumberParser.parseFloatingPoint(source: self.valueBuffer())
@@ -1182,6 +1193,17 @@ extension JSONMapValue {
       var iter = makeIterator()
       while let elem = iter.next() {
         if elem.key.equals(to: key) {
+          return elem.value
+        }
+      }
+      return nil
+    }
+
+    /// Same as `find(_:)`, for a constant key.
+    func find(constant key: StaticString) -> JSONMapValue? {
+      var iter = makeIterator()
+      while let elem = iter.next() {
+        if elem.key.equals(toConstant: key) {
           return elem.value
         }
       }
@@ -1827,20 +1849,20 @@ private struct UTF8Pattern {
 /// Decodes the same values as the synthesized `Decodable` conformances, but
 /// returns `nil` instead of throwing, for anything it doesn't handle.
 private extension JSONMapValue.JSONObject {
-  func string(_ key: String) -> String? {
-    find(key)?.asString()
+  func string(_ key: StaticString) -> String? {
+    find(constant: key)?.asString()
   }
 
-  func int(_ key: String) -> Int? {
-    guard let value = find(key), value.is(.number) else {
+  func int(_ key: StaticString) -> Int? {
+    guard let value = find(constant: key), value.is(.number) else {
       return nil
     }
     return value.asInteger(Int.self)
   }
 
   /// `.some(nil)` if the key is missing or `null`, `nil` if the value is invalid.
-  func optional<T>(_ key: String, _ decode: (JSONMapValue) -> T?) -> T?? {
-    guard let value = find(key), !value.isNull else {
+  func optional<T>(_ key: StaticString, _ decode: (JSONMapValue) -> T?) -> T?? {
+    guard let value = find(constant: key), !value.isNull else {
       return .some(nil)
     }
     guard let decoded = decode(value) else {
@@ -1883,7 +1905,7 @@ private extension PluginMessage.Syntax {
     guard let object = value.asObject(),
       let kind = object.string("kind").flatMap(Kind.init(rawValue:)),
       let source = object.string("source"),
-      let location = object.find("location").flatMap(PluginMessage.SourceLocation.init(fastJSON:))
+      let location = object.find(constant: "location").flatMap(PluginMessage.SourceLocation.init(fastJSON:))
     else {
       return nil
     }
@@ -1917,12 +1939,12 @@ private extension HostToPluginMessage {
     else {
       return nil
     }
-    if key.equals(to: "expandAttachedMacro") {
-      guard let macro = payload.find("macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+    if key.equals(toConstant: "expandAttachedMacro") {
+      guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
         let macroRole = payload.string("macroRole").flatMap(PluginMessage.MacroRole.init(rawValue:)),
         let discriminator = payload.string("discriminator"),
-        let attributeSyntax = payload.find("attributeSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
-        let declSyntax = payload.find("declSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let attributeSyntax = payload.find(constant: "attributeSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let declSyntax = payload.find(constant: "declSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
         let parentDeclSyntax = payload.optional("parentDeclSyntax", PluginMessage.Syntax.init(fastJSON:)),
         let extendedTypeSyntax = payload.optional("extendedTypeSyntax", PluginMessage.Syntax.init(fastJSON:)),
         let conformanceListSyntax = payload.optional("conformanceListSyntax", PluginMessage.Syntax.init(fastJSON:)),
@@ -1945,7 +1967,7 @@ private extension HostToPluginMessage {
       )
       return
     }
-    if key.equals(to: "getCapability") {
+    if key.equals(toConstant: "getCapability") {
       guard
         let capability = payload.optional(
           "capability",
@@ -1962,11 +1984,11 @@ private extension HostToPluginMessage {
       self = .getCapability(capability: capability)
       return
     }
-    if key.equals(to: "expandFreestandingMacro") {
-      guard let macro = payload.find("macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+    if key.equals(toConstant: "expandFreestandingMacro") {
+      guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
         let macroRole = payload.optional("macroRole", { $0.asString().flatMap(PluginMessage.MacroRole.init(rawValue:)) }),
         let discriminator = payload.string("discriminator"),
-        let syntax = payload.find("syntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+        let syntax = payload.find(constant: "syntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
         let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
         let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
       else {
@@ -2018,7 +2040,7 @@ private extension JSONMapValue {
   }
 
   func versionTuple() -> VersionTuple? {
-    guard let components = asObject()?.find("components")?.intArray(), !components.isEmpty else {
+    guard let components = asObject()?.find(constant: "components")?.intArray(), !components.isEmpty else {
       return nil
     }
     return VersionTuple(components: components)
@@ -2030,20 +2052,20 @@ private extension StaticBuildConfiguration {
   /// returns `nil` instead of throwing, for anything it doesn't handle.
   init?(fastJSON value: JSONMapValue) {
     guard let object = value.asObject(),
-      let customConditions = object.find("customConditions")?.stringSet(),
-      let features = object.find("features")?.stringSet(),
-      let attributes = object.find("attributes")?.stringSet(),
-      let targetOSs = object.find("targetOSs")?.stringSet(),
-      let targetArchitectures = object.find("targetArchitectures")?.stringSet(),
-      let targetEnvironments = object.find("targetEnvironments")?.stringSet(),
-      let targetRuntimes = object.find("targetRuntimes")?.stringSet(),
-      let targetPointerAuthenticationSchemes = object.find("targetPointerAuthenticationSchemes")?.stringSet(),
-      let targetObjectFileFormats = object.find("targetObjectFileFormats")?.stringSet(),
+      let customConditions = object.find(constant: "customConditions")?.stringSet(),
+      let features = object.find(constant: "features")?.stringSet(),
+      let attributes = object.find(constant: "attributes")?.stringSet(),
+      let targetOSs = object.find(constant: "targetOSs")?.stringSet(),
+      let targetArchitectures = object.find(constant: "targetArchitectures")?.stringSet(),
+      let targetEnvironments = object.find(constant: "targetEnvironments")?.stringSet(),
+      let targetRuntimes = object.find(constant: "targetRuntimes")?.stringSet(),
+      let targetPointerAuthenticationSchemes = object.find(constant: "targetPointerAuthenticationSchemes")?.stringSet(),
+      let targetObjectFileFormats = object.find(constant: "targetObjectFileFormats")?.stringSet(),
       let targetPointerBitWidth = object.int("targetPointerBitWidth"),
-      let targetAtomicBitWidths = object.find("targetAtomicBitWidths")?.intArray(),
+      let targetAtomicBitWidths = object.find(constant: "targetAtomicBitWidths")?.intArray(),
       let endianness = object.string("endianness").flatMap(Endianness.init(rawValue:)),
-      let languageMode = object.find("languageMode")?.versionTuple(),
-      let compilerVersion = object.find("compilerVersion")?.versionTuple()
+      let languageMode = object.find(constant: "languageMode")?.versionTuple(),
+      let compilerVersion = object.find(constant: "compilerVersion")?.versionTuple()
     else {
       return nil
     }
