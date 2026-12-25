@@ -13,8 +13,8 @@
 internal import SwiftDiagnostics
 internal import SwiftIfConfig
 internal import SwiftOperators
-@_spi(ExperimentalLanguageFeatures) @_spi(RawSyntax) internal import SwiftParser
-internal import SwiftSyntax
+@_spi(ExperimentalLanguageFeatures) @_spi(RawSyntax) @_spi(Testing) internal import SwiftParser
+@_spi(RawSyntax) internal import SwiftSyntax
 internal import SwiftSyntaxMacros
 
 /// Caching parser for PluginMessage.Syntax
@@ -68,34 +68,155 @@ class ParsedSyntaxRegistry {
     }
   }
 
+  /// What is remembered by the shape of source text instead of by the text itself,
+  /// for one way to parse it. See `SourceTemplateCache`.
+  final class Templates {
+    let swiftVersion: Parser.SwiftVersion
+    let languageFeatures: Parser.LanguageFeatures
+    let nodes = SourceTemplateCache()
+    /// The same with operators folded, only for nodes that have any.
+    let foldedNodes = SourceTemplateCache()
+
+    init(swiftVersion: Parser.SwiftVersion, languageFeatures: Parser.LanguageFeatures) {
+      self.swiftVersion = swiftVersion
+      self.languageFeatures = languageFeatures
+    }
+
+    /// Longer source text is rarely like another one.
+    static let maximumSourceCount = 4096
+
+    /// The words of `source` if it's worth looking for source text like it.
+    static func words(of source: String, kind: PluginMessage.Syntax.Kind) -> SourceWords? {
+      let count = source.utf8.count
+      guard count <= maximumSourceCount else {
+        return nil
+      }
+      // A declaration with a body, which is left for later when parsing, see
+      // `Parser.deferTrailingBlock`. Bodies are rarely alike.
+      if kind == .declaration, count >= 64, source.utf8.last == UInt8(ascii: "}") {
+        return nil
+      }
+      return SourceWords(Array(source.utf8))
+    }
+  }
+
   /// A parsed node, which also remembers the result of folding its operators.
+  /// Both are only made when they are first needed.
   final class Entry {
-    let node: Syntax
+    private let source: String
+    private let kind: PluginMessage.Syntax.Kind
+    private let swiftVersion: Parser.SwiftVersion
+    private let languageFeatures: Parser.LanguageFeatures
+    /// Where to look for source text like `source`, if it has `words`.
+    private let templates: Templates
+    private let words: SourceWords?
+
+    private(set) lazy var node: Syntax = makeNode()
 
     /// `node` with its operators folded using the standard operators.
-    private(set) lazy var folded: Syntax = foldOperators()
+    private(set) lazy var folded: Syntax = makeFolded()
 
-    init(node: Syntax) {
-      self.node = node
+    init(
+      source: String,
+      kind: PluginMessage.Syntax.Kind,
+      swiftVersion: Parser.SwiftVersion,
+      languageFeatures: Parser.LanguageFeatures,
+      templates: Templates
+    ) {
+      self.source = source
+      self.kind = kind
+      self.swiftVersion = swiftVersion
+      self.languageFeatures = languageFeatures
+      self.templates = templates
+      self.words = Templates.words(of: source, kind: kind)
+    }
+
+    /// The type as which `source` is parsed.
+    private var type: any SyntaxProtocol.Type {
+      switch kind {
+      case .declaration: return DeclSyntax.self
+      case .statement: return StmtSyntax.self
+      case .expression: return ExprSyntax.self
+      case .type: return TypeSyntax.self
+      case .pattern: return PatternSyntax.self
+      case .attribute: return AttributeSyntax.self
+      case .accessor: return AccessorDeclSyntax.self
+      }
+    }
+
+    private func parse() -> Syntax {
+      return ParsedSyntaxRegistry.parse(
+        source: source,
+        kind: kind,
+        swiftVersion: swiftVersion,
+        languageFeatures: languageFeatures
+      )
+    }
+
+    private static func makeArena() -> ParsingRawSyntaxArena {
+      return ParsingRawSyntaxArena(parseTriviaFunction: TriviaParser.parseTrivia)
+    }
+
+    private func makeNode() -> Syntax {
+      guard let words else {
+        return parse()
+      }
+      // Most attributes and small declarations only differ from an earlier one in
+      // names and numbers. Their tree is made from the earlier tree.
+      if let node = templates.nodes.tree(for: words, type: type, makeArena: Self.makeArena) {
+        #if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+        SourceTemplateCache.verify(reusedTree: node, isIdenticalTo: parse(), source: words)
+        #endif
+        return node
+      }
+      let node = parse()
+      templates.nodes.store(tree: node, for: words, type: type)
+      return node
+    }
+
+    private func makeFolded() -> Syntax {
+      // Which operators there are and how they are folded doesn't depend on names
+      // and numbers either.
+      if let words, let folded = templates.foldedNodes.tree(for: words, type: type, makeArena: Self.makeArena) {
+        #if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+        SourceTemplateCache.verify(reusedTree: folded, isIdenticalTo: Self.foldOperators(of: parse()), source: words)
+        #endif
+        return folded
+      }
+      let node = self.node
+      guard node.hasSequenceExpr else {
+        return node
+      }
+      let folded = Self.foldOperators(of: node)
+      if let words {
+        templates.foldedNodes.store(tree: folded, for: words, type: type)
+      }
+      return folded
+    }
+
+    private static func foldOperators(of node: Syntax) -> Syntax {
+      return OperatorTable.standardOperators.foldAll(node, errorHandler: { _ in /*ignore*/ })
     }
 
     /// Folds the operators of `node` anew. Unlike `folded`, this doesn't return
     /// the same node every time if there is anything to fold.
     func foldOperators() -> Syntax {
+      let node = self.node
       guard node.hasSequenceExpr else {
         return node
       }
-      return OperatorTable.standardOperators.foldAll(node, errorHandler: { _ in /*ignore*/ })
+      return Self.foldOperators(of: node)
     }
   }
 
   private var storage: LRUCache<Key, Entry>
+  private var templates = Templates(swiftVersion: Parser.defaultSwiftVersion, languageFeatures: Parser.LanguageFeatures())
 
   init(cacheCapacity: Int) {
     self.storage = LRUCache(capacity: cacheCapacity)
   }
 
-  private func parse(
+  private static func parse(
     source: String,
     kind: PluginMessage.Syntax.Kind,
     swiftVersion: Parser.SwiftVersion,
@@ -157,13 +278,16 @@ class ParsedSyntaxRegistry {
       return cached
     }
 
+    // A compiler asks for the same version and features every time.
+    if templates.swiftVersion != swiftVersion || templates.languageFeatures != languageFeatures {
+      templates = Templates(swiftVersion: swiftVersion, languageFeatures: languageFeatures)
+    }
     let entry = Entry(
-      node: parse(
-        source: source,
-        kind: kind,
-        swiftVersion: swiftVersion,
-        languageFeatures: languageFeatures
-      )
+      source: source,
+      kind: kind,
+      swiftVersion: swiftVersion,
+      languageFeatures: languageFeatures,
+      templates: templates
     )
     storage[key] = entry
     return entry

@@ -311,7 +311,11 @@ public final class SourceTemplateCache: @unchecked Sendable {
   private var entries: [UInt64: [Entry]] = [:]
   private var byteCount = 0
 
-  private init() {}
+  public init() {}
+
+  deinit {
+    mutex.destroy()
+  }
 
   private func entries(for source: SourceWords) -> [Entry] {
     mutex.lock()
@@ -384,7 +388,8 @@ public final class SourceTemplateCache: @unchecked Sendable {
 
   /// Remembers that parsing `source` as `type` gives `tree`.
   public func store(tree: Syntax, for source: SourceWords, type: any SyntaxProtocol.Type) {
-    guard let layout = tree.raw.layoutView,
+    // Asking a tree with a node whose parsing was deferred for its flags would parse it.
+    guard let layout = tree.raw.layoutView, !tree.raw.hasDeferredLayout,
       layout.recursiveFlags.isDisjoint(with: [.hasError, .hasMaximumNestingLevelOverflow])
     else {
       return

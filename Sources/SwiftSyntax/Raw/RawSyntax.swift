@@ -816,6 +816,11 @@ extension RawSyntax {
     return flags
   }
 
+  /// Whether this tree has a node whose children haven't been parsed.
+  var hasDeferredLayout: Bool {
+    self.possiblyDeferredSummary.recursiveFlags.contains(.hasDeferredLayout)
+  }
+
   /// About how many nodes this tree has: fewer than it has if it has children
   /// that haven't been parsed.
   var estimatedTotalNodes: UInt32 {
