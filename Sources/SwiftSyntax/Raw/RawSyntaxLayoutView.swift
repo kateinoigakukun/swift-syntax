@@ -40,7 +40,7 @@ public struct RawSyntaxLayoutView {
   }
 
   var recursiveFlags: RecursiveRawSyntaxFlags {
-    return raw.asLayout.recursiveFlags
+    return raw.layoutRecursiveFlags
   }
 
   /// Creates a new node of the same kind but with children replaced by `elements`.
@@ -178,7 +178,7 @@ public struct RawSyntaxLayoutView {
   /// slots for unexpected nodes whether or not the node stores them.
   @inline(__always)
   var logicalChildCount: UInt32 {
-    let layout = raw.asLayout
+    let layout = raw.asPossiblyDeferredLayout
     return layout.storage == .flat ? layout.childCount : 2 &* layout.childCount &+ 1
   }
 }
@@ -265,6 +265,8 @@ extension RawSyntaxLayoutView {
       return layout.slotBase[childCount &+ index]
     case .flat, .layout:
       return nil
+    case .deferred:
+      preconditionFailure("'asLayout' never has deferred storage")
     }
   }
 }
@@ -313,7 +315,7 @@ extension RawSyntaxLayoutView {
     switch layout.storage {
     case .flat:
       return RawSyntaxElements(slots: UnsafeBufferPointer(start: layout.slotBase, count: Int(layout.childCount)))
-    case .layout, .layoutWithUnexpected:
+    case .layout, .layoutWithUnexpected, .deferred:
       preconditionFailure("this node's children are interleaved with unexpected slots")
     }
   }
@@ -340,6 +342,8 @@ extension RawSyntaxLayoutView {
       )
     case .flat:
       return nil
+    case .deferred:
+      preconditionFailure("'asLayout' never has deferred storage")
     }
   }
 }

@@ -54,6 +54,12 @@ static inline void swiftsyntax_atomic_pointer_set(AtomicPointer *_Nonnull atomic
   atomic->value = newValue;
 }
 
+/// Sets the value to `newValue` if it is null. Returns whether it was.
+static inline bool swiftsyntax_atomic_pointer_set_if_null(AtomicPointer *_Nonnull atomic, const void *_Nonnull newValue) {
+  const void *expected = 0;
+  return __c11_atomic_compare_exchange_strong(&atomic->value, &expected, newValue, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
 #ifdef __cplusplus
 }
 #endif

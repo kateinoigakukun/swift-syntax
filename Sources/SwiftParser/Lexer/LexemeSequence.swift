@@ -111,7 +111,8 @@ extension Lexer {
 
     /// Advance the the cursor by `offset` and reset `currentToken`
     ///
-    /// - Important: This should only be used for incremental parsing.
+    /// - Important: This should only be used for incremental parsing and to skip
+    ///   the rest of the input.
     mutating func advance(by offset: Int, currentToken: inout Lexer.Lexeme) {
       self.cursor = currentToken.cursor
       self.cursor.position = self.cursor.position.advanced(by: offset)
@@ -122,6 +123,12 @@ extension Lexer {
       )
 
       currentToken = self.advance()
+    }
+
+    /// Skip everything from `currentToken` on, making the end of the file the
+    /// current token.
+    mutating func advanceToEndOfInput(currentToken: inout Lexer.Lexeme) {
+      self.advance(by: currentToken.cursor.input.count, currentToken: &currentToken)
     }
 
     /// Reset the lexeme sequence to the state we were in when lexing `splitToken`

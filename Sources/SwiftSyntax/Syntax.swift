@@ -380,7 +380,7 @@ struct SyntaxData: Sendable {
   /// Index and position info in the tree.
   let absoluteInfo: AbsoluteSyntaxInfo
   /// Length of the children layout.
-  /// This is a cached information, equals to `raw.layoutView?.children.count ?? 0`.
+  /// This is a cached information, equals to `raw.layoutView?.logicalChildCount ?? 0`.
   /// This 4 bytes fits nicely after the 12 bytes `absoluteInfo`.
   let childCount: UInt32
 
@@ -420,7 +420,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
   static func make(raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> SyntaxDataArena {
     precondition(rawNodeArena == raw.arenaReference)
 
-    let rootSize = Self.dataSize(childCount: raw.layoutView?.children.count ?? 0)
+    let rootSize = Self.dataSize(childCount: raw.layoutView.map { Int($0.logicalChildCount) } ?? 0)
     let wordSize = MemoryLayout<UInt>.stride
     let buffer = Self.create(minimumCapacity: (rootSize + wordSize - 1) / wordSize) { _ in
       Header(
@@ -536,11 +536,24 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
       // child, and a slot after the last.
       let (real, unexpected) = layoutView.interleavedRegions!
       if unexpected.isEmpty {
-        for index in 0..<real.count {
+        // Nothing follows the last child, so don't ask it for its number of nodes,
+        // which would parse its children if that was deferred.
+        for index in 0..<max(real.count &- 1, 0) {
           place(nil)
           place(real[index])
         }
-        place(nil)
+        if let last = real.last {
+          place(nil)
+          if let last {
+            ptr.initialize(
+              to: Self.createDataImpl(allocator: &allocator, raw: last, parent: parent, absoluteInfo: absoluteInfo)
+            )
+          } else {
+            ptr.initialize(to: nil)
+          }
+          ptr += 1
+        }
+        ptr.initialize(to: nil)
       } else {
         for index in 0..<real.count {
           place(unexpected[index])
@@ -548,6 +561,8 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
         }
         place(unexpected[real.count])
       }
+    case .deferred:
+      preconditionFailure("the layout of a node never has deferred storage")
     }
     return UnsafeBufferPointer(allocated)
   }
@@ -568,7 +583,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     let dataSize = MemoryLayout<SyntaxData>.stride
     let pointerSize = MemoryLayout<UnsafeRawPointer>.stride
 
-    let nodeCount = Int(raw.totalNodes)
+    let nodeCount = Int(raw.estimatedTotalNodes)
     assert(nodeCount != 0, "The tree needs to contain at least the root node")
     // The root's data is allocated with the arena.
     let totalSize = (dataSize + pointerSize * 4) * (nodeCount &- 1)
@@ -593,7 +608,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     parent: SyntaxDataReference?,
     absoluteInfo: AbsoluteSyntaxInfo
   ) -> SyntaxDataReference {
-    let childCount = raw.layoutView?.children.count ?? 0
+    let childCount = raw.layoutView.map { Int($0.logicalChildCount) } ?? 0
 
     // Allocate 'SyntaxData' + storage for the reference to the children data.
     // NOTE: If you change the memory layout, revisit 'slabSize(for:)' too.
@@ -611,7 +626,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     parent: SyntaxDataReference?,
     absoluteInfo: AbsoluteSyntaxInfo
   ) -> SyntaxDataReference {
-    let childCount = raw.layoutView?.children.count ?? 0
+    let childCount = raw.layoutView.map { Int($0.logicalChildCount) } ?? 0
 
     // Initialize the data.
     let dataRef = allocated.bindMemory(to: SyntaxData.self, capacity: 1)

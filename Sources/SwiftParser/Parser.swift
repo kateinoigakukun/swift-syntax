@@ -136,6 +136,10 @@ public struct Parser {
   /// elsewhere (a caller-provided arena that already owns the buffer).
   private let sourceBufferOwner: ParserSourceBufferOwner?
 
+  /// Whether a block at the end of the source is only parsed when something reads
+  /// its children, see `deferTrailingBlock`.
+  let defersTrailingBlock: Bool
+
   /// The Swift version as which this source file should be parsed.
   let swiftVersion: SwiftVersion
 
@@ -242,6 +246,7 @@ public struct Parser {
     parseTransition: IncrementalParseTransition?,
     arena: ParsingRawSyntaxArena?,
     copySource: Bool,
+    defersTrailingBlock: Bool = false,
     swiftVersion: SwiftVersion?,
     languageFeatures: LanguageFeatures
   ) {
@@ -272,6 +277,7 @@ public struct Parser {
     }
 
     self.maximumNestingLevel = maximumNestingLevel ?? Self.defaultMaximumNestingLevel
+    self.defersTrailingBlock = defersTrailingBlock
     self.swiftVersion = swiftVersion ?? Self.defaultSwiftVersion
     self.languageFeatures = languageFeatures
     self.lookaheadTrackerOwner = LookaheadTrackerOwner()
@@ -290,6 +296,25 @@ public struct Parser {
     } else {
       self.parseLookup = nil
     }
+  }
+
+  /// Initializes a ``Parser`` to parse the text of a block whose parsing was
+  /// deferred, which must stay valid for the lifetime of the parser.
+  init(
+    deferredBlock text: UnsafeBufferPointer<UInt8>,
+    maximumNestingLevel: Int,
+    swiftVersion: SwiftVersion,
+    languageFeatures: LanguageFeatures
+  ) {
+    self.init(
+      buffer: text,
+      maximumNestingLevel: maximumNestingLevel,
+      parseTransition: nil,
+      arena: nil,
+      copySource: false,
+      swiftVersion: swiftVersion,
+      languageFeatures: languageFeatures
+    )
   }
 
   /// Initializes a ``Parser`` from the given string.
@@ -399,6 +424,11 @@ public struct Parser {
   /// interned into the arena so the resulting tree is self-contained once `body`
   /// returns.
   ///
+  /// If `defersTrailingBlock` is `true` and the source ends with the body of a
+  /// type or function, that body is only parsed when something reads its
+  /// children. This helps if that is unlikely to happen, like when a macro is
+  /// expanded that is only interested in the signature of a declaration.
+  ///
   /// - Important: `input` must remain valid for the entire duration of `body`.
   ///   It is *not* referenced after `body` returns.
   /// - Important: The `Parser` passed to `body` must not escape the closure. It
@@ -408,6 +438,7 @@ public struct Parser {
     source input: UnsafeBufferPointer<UInt8>,
     maximumNestingLevel: Int? = nil,
     parseTransition: IncrementalParseTransition? = nil,
+    defersTrailingBlock: Bool = false,
     swiftVersion: SwiftVersion? = nil,
     languageFeatures: LanguageFeatures = [],
     body: (inout Parser) -> T
@@ -418,6 +449,7 @@ public struct Parser {
       parseTransition: parseTransition,
       arena: nil,
       copySource: false,
+      defersTrailingBlock: defersTrailingBlock,
       swiftVersion: swiftVersion,
       languageFeatures: languageFeatures
     )
@@ -436,6 +468,7 @@ public struct Parser {
     source input: String,
     maximumNestingLevel: Int? = nil,
     parseTransition: IncrementalParseTransition? = nil,
+    defersTrailingBlock: Bool = false,
     swiftVersion: SwiftVersion? = nil,
     languageFeatures: LanguageFeatures = [],
     body: (inout Parser) -> T
@@ -447,6 +480,7 @@ public struct Parser {
         source: buffer,
         maximumNestingLevel: maximumNestingLevel,
         parseTransition: parseTransition,
+        defersTrailingBlock: defersTrailingBlock,
         swiftVersion: swiftVersion,
         languageFeatures: languageFeatures,
         body: body

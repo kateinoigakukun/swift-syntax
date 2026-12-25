@@ -117,6 +117,11 @@ extension Parser {
     guard self.at(.leftBrace) || self.canRecoverTo(TokenSpec(.leftBrace, allowAtStartOfLine: false)) != nil else {
       return nil
     }
+    if self.defersTrailingBlock,
+      let block = self.deferTrailingBlock(kind: .codeBlock, allowInitDecl: allowInitDecl)
+    {
+      return block.cast(RawCodeBlockSyntax.self)
+    }
     return self.parseCodeBlock(allowInitDecl: allowInitDecl)
   }
 

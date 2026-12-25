@@ -10,6 +10,12 @@
 //
 //===----------------------------------------------------------------------===//
 
+#if RESILIENT_LIBRARIES
+@_implementationOnly private import _SwiftSyntaxCShims
+#else
+private import _SwiftSyntaxCShims
+#endif
+
 typealias RawTriviaPieceBuffer = ArenaAllocatedBufferPointer<RawTriviaPiece>
 
 fileprivate extension SyntaxKind {
@@ -32,6 +38,12 @@ struct RecursiveRawSyntaxFlags: OptionSet, Sendable {
   static let hasWarning = RecursiveRawSyntaxFlags(rawValue: 1 << 1)
   static let hasSequenceExpr = RecursiveRawSyntaxFlags(rawValue: 1 << 2)
   static let hasMaximumNestingLevelOverflow = RecursiveRawSyntaxFlags(rawValue: 1 << 3)
+  /// Whether the tree contained by this layout has a node whose children are
+  /// parsed when they are first needed, see ``RawSyntaxData/Layout/Storage/deferred``.
+  ///
+  /// The other flags and the node count stored in a node with this flag don't
+  /// account for the children of that node, so they must not be used directly.
+  static let hasDeferredLayout = RecursiveRawSyntaxFlags(rawValue: 1 << 4)
 }
 
 /// Which shape a node's fields have, and the arena those fields live in.
@@ -131,6 +143,16 @@ enum RawSyntaxData: Sendable {
       /// A kind that interleaves `unexpected` slots, in a node where at least one is
       /// occupied, so it keeps its real children and then all of them.
       case layoutWithUnexpected
+      /// A kind that interleaves `unexpected` slots, in a node whose children
+      /// weren't parsed with the rest of its tree. In place of them it holds an
+      /// `AtomicPointer` followed by the text of the node.
+      ///
+      /// The children of such a node are parsed from its text when they are first
+      /// needed, into another node in an arena of its own, which stands in for this
+      /// one whenever something reads its children. The pointer is the one to the
+      /// header of that node once it exists, and the arena that holds this node
+      /// retains the other one's.
+      case deferred
     }
   }
 }
@@ -493,9 +515,25 @@ public struct RawSyntax: Sendable {
     RawSyntaxData.MaterializedToken.Ref(fields(as: RawSyntaxData.MaterializedToken.self))
   }
 
+  /// The layout holding the children of this node, which are parsed first if that
+  /// was deferred.
+  ///
   /// - Precondition: this is a layout node or a collection.
   @inline(__always)
   var asLayout: RawSyntaxData.Layout.Ref {
+    let layout = self.asPossiblyDeferredLayout
+    if layout.storage == .deferred {
+      return self.parsedDeferredLayout().asPossiblyDeferredLayout
+    }
+    return layout
+  }
+
+  /// The layout as this node stores it, for its kind, length and logical child
+  /// count, which are right even if its children haven't been parsed.
+  ///
+  /// - Precondition: this is a layout node or a collection.
+  @inline(__always)
+  var asPossiblyDeferredLayout: RawSyntaxData.Layout.Ref {
     RawSyntaxData.Layout.Ref(fields(as: RawSyntaxData.Layout.self))
   }
 
@@ -528,6 +566,8 @@ public struct RawSyntax: Sendable {
         if let node = real[index] { try body(node) }
       }
       if let node = unexpected[childCount] { try body(node) }
+    case .deferred:
+      preconditionFailure("'asLayout' never has deferred storage")
     }
   }
 
@@ -553,6 +593,8 @@ public struct RawSyntax: Sendable {
         if let child = real[index], let result = transform(child) { return result }
       }
       if let child = unexpected[childCount], let result = transform(child) { return result }
+    case .deferred:
+      preconditionFailure("'asLayout' never has deferred storage")
     }
     return nil
   }
@@ -578,6 +620,8 @@ public struct RawSyntax: Sendable {
         if let child = real[index], let result = transform(child) { return result }
         if let child = unexpected[index], let result = transform(child) { return result }
       }
+    case .deferred:
+      preconditionFailure("'asLayout' never has deferred storage")
     }
     return nil
   }
@@ -607,6 +651,178 @@ public struct RawSyntax: Sendable {
   }
 }
 
+// MARK: - Deferred layouts
+
+extension RawSyntax {
+  /// Makes a node of `kind` with the given text whose children are parsed when
+  /// they are first needed, by the function `arena` was given for that.
+  ///
+  /// - Important: `kind` must have a fixed number of children, interleaved with
+  ///   `unexpected` slots, and parsing `text` must result in a node of that kind
+  ///   that holds the whole text. The text must not end with trivia. An arena
+  ///   can only hold one such node.
+  @_spi(RawSyntax)
+  public static func makeDeferredLayout(
+    kind: SyntaxKind,
+    childCount: Int,
+    text: SyntaxText,
+    arena: ParsingRawSyntaxArena,
+    parse: @escaping ParsingRawSyntaxArena.ParseDeferredLayoutFunction
+  ) -> RawSyntax {
+    precondition(kind.interleavesUnexpectedChildren && !text.isEmpty)
+    let pointerSize = MemoryLayout<AtomicPointer>.stride
+    let (node, trailing) = Self.allocate(
+      .layout(RawSyntaxArenaRef(arena)),
+      RawSyntaxData.Layout(
+        childCount: UInt32(childCount),
+        byteLength: UInt32(text.count),
+        nodeCount: 1,
+        kind: kind,
+        recursiveFlags: .hasDeferredLayout,
+        storage: .deferred
+      ),
+      trailingByteCount: pointerSize + text.count,
+      arena: arena
+    )
+    swiftsyntax_atomic_pointer_set(trailing.bindMemory(to: AtomicPointer.self, capacity: 1), nil)
+    (trailing + pointerSize).copyMemory(from: text.baseAddress!, byteCount: text.count)
+    arena.setDeferredLayout(node, parse: parse)
+    return node
+  }
+
+  /// Where this holds the pointer to the node that stands in for it.
+  ///
+  /// - Precondition: this is a layout node with `.deferred` storage.
+  private var parsedDeferredLayoutPointer: UnsafeMutablePointer<AtomicPointer> {
+    UnsafeMutableRawPointer(mutating: self.tail)
+      .advanced(by: MemoryLayout<RawSyntaxData.Layout>.stride)
+      .assumingMemoryBound(to: AtomicPointer.self)
+  }
+
+  /// The text of this node if it is a layout node with `.deferred` storage,
+  /// whether or not its children have been parsed.
+  ///
+  /// - Precondition: this is a layout node or a collection.
+  fileprivate var deferredText: SyntaxText? {
+    let layout = self.asPossiblyDeferredLayout
+    guard layout.storage == .deferred else {
+      return nil
+    }
+    return SyntaxText(
+      baseAddress: UnsafeRawPointer(self.parsedDeferredLayoutPointer)
+        .advanced(by: MemoryLayout<AtomicPointer>.stride)
+        .assumingMemoryBound(to: UInt8.self),
+      count: Int(layout.byteLength)
+    )
+  }
+
+  /// The parsed node that stands in for this one, if there is one already.
+  ///
+  /// - Precondition: this is a layout node with `.deferred` storage.
+  var alreadyParsedDeferredLayout: RawSyntax? {
+    guard let pointer = swiftsyntax_atomic_pointer_get(self.parsedDeferredLayoutPointer) else {
+      return nil
+    }
+    return RawSyntax(pointer: ArenaAllocatedPointer(pointer.assumingMemoryBound(to: RawSyntaxData.self)))
+  }
+
+  /// The node that stands in for this one, which this parses if it's the first
+  /// to need it.
+  ///
+  /// - Precondition: this is a layout node with `.deferred` storage.
+  @inline(never)
+  private func parsedDeferredLayout() -> RawSyntax {
+    if let parsed = self.alreadyParsedDeferredLayout {
+      return parsed
+    }
+    let parsed = self.arenaReference.parseDeferredLayout(text: self.deferredText!)
+    precondition(
+      parsed.raw.kind == self.kind && parsed.raw.byteLength == self.byteLength
+        && parsed.raw.asPossiblyDeferredLayout.storage != .deferred
+        && parsed.raw.asPossiblyDeferredLayout.childCount == self.asPossiblyDeferredLayout.childCount,
+      "parsing a node later must result in the same node"
+    )
+    assert(parsed.raw.trailingTriviaByteLength == 0, "the text of the node must not end with trivia")
+    // Another thread may have parsed the node at the same time. Nodes must keep
+    // their address, so everyone uses the one that is stored first.
+    return withExtendedLifetime(parsed.arena) {
+      let arena = parsed.raw.arenaReference
+      precondition(arena == parsed.arena)
+      arena.retain()
+      if swiftsyntax_atomic_pointer_set_if_null(
+        self.parsedDeferredLayoutPointer,
+        parsed.raw.pointer.unsafeRawPointer
+      ) {
+        return parsed.raw
+      }
+      arena.release()
+      return self.alreadyParsedDeferredLayout!
+    }
+  }
+
+  /// The number of nodes in this tree and its flags as this node stores them,
+  /// which don't account for children that haven't been parsed. If there are any,
+  /// the flags contain `hasDeferredLayout`.
+  @inline(__always)
+  fileprivate var possiblyDeferredSummary: (nodeCount: UInt32, recursiveFlags: RecursiveRawSyntaxFlags) {
+    switch header {
+    case .smolParsedToken:
+      return (1, [])
+    case .parsedToken, .materializedToken:
+      return (1, self.recursiveFlags)
+    case .layout:
+      let layout = self.asPossiblyDeferredLayout
+      return (layout.nodeCount, layout.recursiveFlags)
+    }
+  }
+
+  /// The number of nodes in this tree and its flags, after parsing all children
+  /// whose parsing was deferred.
+  ///
+  /// - Precondition: this is a layout node or a collection.
+  @inline(never)
+  fileprivate func parsingDeferredLayouts() -> (nodeCount: UInt32, recursiveFlags: RecursiveRawSyntaxFlags) {
+    let stored = self.asPossiblyDeferredLayout
+    guard stored.recursiveFlags.contains(.hasDeferredLayout) else {
+      return (stored.nodeCount, stored.recursiveFlags)
+    }
+    if stored.storage == .deferred {
+      return self.parsedDeferredLayout().parsingDeferredLayouts()
+    }
+    var nodeCount: UInt32 = 1
+    var recursiveFlags = stored.recursiveFlags.subtracting(.hasDeferredLayout)
+    self.forEachChildInSourceOrder { child in
+      if child.isToken {
+        nodeCount += 1
+      } else {
+        let summary = child.parsingDeferredLayouts()
+        nodeCount += summary.nodeCount
+        recursiveFlags.formUnion(summary.recursiveFlags)
+      }
+    }
+    return (nodeCount, recursiveFlags)
+  }
+
+  /// The flags of this tree, after parsing all children whose parsing was
+  /// deferred.
+  ///
+  /// - Precondition: this is a layout node or a collection.
+  @inline(__always)
+  var layoutRecursiveFlags: RecursiveRawSyntaxFlags {
+    let flags = self.asPossiblyDeferredLayout.recursiveFlags
+    if flags.contains(.hasDeferredLayout) {
+      return self.parsingDeferredLayouts().recursiveFlags
+    }
+    return flags
+  }
+
+  /// About how many nodes this tree has: fewer than it has if it has children
+  /// that haven't been parsed.
+  var estimatedTotalNodes: UInt32 {
+    self.possiblyDeferredSummary.nodeCount
+  }
+}
+
 // MARK: - Accessors
 
 extension RawSyntax {
@@ -615,7 +831,7 @@ extension RawSyntax {
   public var kind: SyntaxKind {
     switch header {
     case .smolParsedToken, .parsedToken, .materializedToken: return .token
-    case .layout: return asLayout.kind
+    case .layout: return asPossiblyDeferredLayout.kind
     }
   }
 
@@ -652,7 +868,11 @@ extension RawSyntax {
     case .smolParsedToken, .parsedToken, .materializedToken:
       return 1
     case .layout:
-      return asLayout.nodeCount
+      let layout = asPossiblyDeferredLayout
+      if layout.recursiveFlags.contains(.hasDeferredLayout) {
+        return self.parsingDeferredLayouts().nodeCount
+      }
+      return layout.nodeCount
     }
   }
 
@@ -672,7 +892,7 @@ extension RawSyntax {
       let token = asMaterializedToken
       return token.presence == .present ? token.byteLength : 0
     case .layout:
-      return asLayout.byteLength
+      return asPossiblyDeferredLayout.byteLength
     }
   }
 
@@ -850,6 +1070,10 @@ extension RawSyntax {
         }
       }
     case .layout:
+      if let text = self.deferredText {
+        exact(text)
+        return
+      }
       var offset = written
       self.forEachChildInSourceOrder { child in
         child.writeSyntaxTextBytes(to: destination, at: &offset)
@@ -879,6 +1103,10 @@ extension RawSyntax: TextOutputStreamable, CustomStringConvertible {
         for p in asMaterializedToken.trailingTrivia { p.write(to: &target) }
       }
     case .layout:
+      if let text = self.deferredText {
+        String(syntaxText: text).write(to: &target)
+        return
+      }
       self.forEachChildInSourceOrder { $0.write(to: &target) }
     }
   }
@@ -919,7 +1147,8 @@ extension RawSyntax {
   }
 
   func formTrailingTrivia() -> Trivia {
-    lastToken(viewMode: .sourceAccurate)?.formTrailingTrivia() ?? []
+    guard trailingTriviaByteLength != 0 else { return [] }
+    return lastToken(viewMode: .sourceAccurate)?.formTrailingTrivia() ?? []
   }
 }
 
@@ -931,7 +1160,23 @@ extension RawSyntax {
 
   @_spi(RawSyntax)
   public var trailingTriviaByteLength: Int {
-    lastToken(viewMode: .sourceAccurate)?.trailingTriviaByteLength ?? 0
+    lastTokenTrailingTriviaByteLength ?? 0
+  }
+
+  /// `lastToken(viewMode: .sourceAccurate)?.trailingTriviaByteLength`, without
+  /// parsing children whose parsing was deferred.
+  private var lastTokenTrailingTriviaByteLength: Int? {
+    guard SyntaxTreeViewMode.sourceAccurate.shouldTraverse(node: self) else { return nil }
+    switch view {
+    case .token(let tokenView):
+      return tokenView.trailingTriviaByteLength
+    case .layout:
+      if self.asPossiblyDeferredLayout.storage == .deferred {
+        // See the requirements of `makeDeferredLayout`.
+        return 0
+      }
+      return lastChildResultInSourceOrder { $0.lastTokenTrailingTriviaByteLength }
+    }
   }
 
   @_spi(RawSyntax)
@@ -1332,6 +1577,8 @@ extension RawSyntax {
       slotCount = childCount
     case .layoutWithUnexpected:
       slotCount = 2 &* childCount &+ 1
+    case .deferred:
+      preconditionFailure("use 'makeDeferredLayout' instead")
     }
     let (node, fields, trailing) = Self.allocate(
       .layout(RawSyntaxArenaRef(arena)),
@@ -1370,8 +1617,9 @@ extension RawSyntax {
     }
     for case let child? in slots {
       byteLength += child.byteLength
-      nodeCount += child.totalNodes
-      recursiveFlags.insert(child.recursiveFlags)
+      let (childNodeCount, childFlags) = child.possiblyDeferredSummary
+      nodeCount += childNodeCount
+      recursiveFlags.insert(childFlags)
       arena.addChild(child.arenaReference)
     }
     if kind == .sequenceExpr {
@@ -1564,8 +1812,8 @@ extension RawSyntax: CustomDebugStringConvertible {
     case .layout:
       target.write(".layout(")
       target.write(kind.debugDescription)
-      target.write(" byteLength=\(Int(asLayout.byteLength))")
-      target.write(" nodeCount=\(Int(asLayout.nodeCount))")
+      target.write(" byteLength=\(Int(byteLength))")
+      target.write(" nodeCount=\(Int(totalNodes))")
       if withChildren {
         for (num, child) in logicalChildren.enumerated() {
           target.write("\n")

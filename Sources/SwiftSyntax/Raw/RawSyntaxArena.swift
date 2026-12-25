@@ -254,6 +254,35 @@ public final class ParsingRawSyntaxArena: RawSyntaxArena {
   @_spi(RawSyntax)
   public var lookaheadLengths: [RawSyntax.ID: Int] = [:]
 
+  /// Parses the text of a node whose children weren't parsed with the rest of
+  /// its tree. The arena returned is the one the node returned lives in.
+  public typealias ParseDeferredLayoutFunction = @Sendable (_ text: SyntaxText) -> (
+    raw: RawSyntax, arena: ParsingRawSyntaxArena
+  )
+
+  /// The node in this arena whose children are parsed when they are first
+  /// needed, and the function to parse it, if there is one.
+  ///
+  /// Only the parser allocating into this arena writes to it; after the parse it
+  /// is only read, also by other threads.
+  private var deferredLayout: (node: RawSyntax, parse: ParseDeferredLayoutFunction)? = nil
+
+  func setDeferredLayout(_ node: RawSyntax, parse: @escaping ParseDeferredLayoutFunction) {
+    precondition(self.deferredLayout == nil, "an arena can only hold one deferred node")
+    self.deferredLayout = (node, parse)
+  }
+
+  fileprivate func parseDeferredLayout(text: SyntaxText) -> (raw: RawSyntax, arena: ParsingRawSyntaxArena) {
+    // Must never access mutable state.
+    return self.deferredLayout!.parse(text)
+  }
+
+  deinit {
+    // The arena of the parsed node is retained when the node is stored, see
+    // `RawSyntax.parsedDeferredLayout`.
+    self.deferredLayout?.node.alreadyParsedDeferredLayout?.arenaReference.release()
+  }
+
   /// The size of slab to take when nothing is known about what will be
   /// allocated.
   private static let defaultSlabSize = 4096
@@ -344,6 +373,12 @@ struct RawSyntaxArenaRef: Hashable, @unchecked Sendable {
     // It is safe to access `_value` here because `parseTrivia` only accesses
     // `parseTriviaFunction`, which is a constant.
     (value as! ParsingRawSyntaxArena).parseTrivia(source: source, position: position)
+  }
+
+  /// Assuming that this references a `ParsingRawSyntaxArena` that holds a node
+  /// with deferred storage, parses that node.
+  func parseDeferredLayout(text: SyntaxText) -> (raw: RawSyntax, arena: ParsingRawSyntaxArena) {
+    (value as! ParsingRawSyntaxArena).parseDeferredLayout(text: text)
   }
 
   func retain() {

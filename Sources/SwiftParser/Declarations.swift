@@ -1045,6 +1045,9 @@ extension Parser {
   /// If the left brace is missing, its indentation will be used to judge whether a following `}` was
   /// indented to close this code block or a surrounding context. See `expectRightBrace`.
   mutating func parseMemberBlock(introducer: RawTokenSyntax? = nil) -> RawMemberBlockSyntax {
+    if self.defersTrailingBlock, let block = self.deferTrailingBlock(kind: .memberBlock) {
+      return block.cast(RawMemberBlockSyntax.self)
+    }
     let (unexpectedBeforeLBrace, lbrace) = self.expect(.leftBrace)
     if lbrace.isMissing {
       // Without a '{', whatever follows is not this declaration's members: don't

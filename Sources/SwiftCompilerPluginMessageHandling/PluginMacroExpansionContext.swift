@@ -84,8 +84,11 @@ class ParsedSyntaxRegistry {
   ) -> Syntax {
     // The parse runs entirely within `withParser`, so lex directly over the
     // source without copying it into a parser-owned buffer.
+    // A macro is often attached to a large declaration of which it only needs the
+    // signature, so don't parse the body before the macro looks at it.
     return Parser.withParser(
       source: source,
+      defersTrailingBlock: kind == .declaration,
       swiftVersion: swiftVersion,
       languageFeatures: languageFeatures
     ) { parser in

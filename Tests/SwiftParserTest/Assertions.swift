@@ -605,6 +605,44 @@ extension ParserTestCase {
     )
   }
 
+  /// Verifies that parsing `source` as a declaration has the same result if the
+  /// parsing of its body is deferred.
+  func assertDeferredParse(
+    _ source: String,
+    swiftVersion: Parser.SwiftVersion? = nil,
+    languageFeatures: Parser.LanguageFeatures = [],
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    func parse(deferred: Bool) -> DeclSyntax {
+      Parser.withParser(
+        source: source,
+        defersTrailingBlock: deferred,
+        swiftVersion: swiftVersion,
+        languageFeatures: languageFeatures
+      ) { DeclSyntax.parse(from: &$0) }
+    }
+    let eager = parse(deferred: false)
+    let deferred = parse(deferred: true)
+    // Not necessarily `source`, since a declaration doesn't include the trivia of a
+    // source that has nothing else. This must come first, since it doesn't parse
+    // the body, while the next assertion does.
+    XCTAssertEqual(
+      deferred.description,
+      eager.description,
+      "deferring the parse changed the text",
+      file: file,
+      line: line
+    )
+    assertStringsEqualWithDiff(
+      deferred.debugDescription(includeTrivia: true),
+      eager.debugDescription(includeTrivia: true),
+      "deferring the parse changed its result",
+      file: file,
+      line: line
+    )
+  }
+
   /// Verifies that parsing of `markedSource` produces expected results using a
   /// combination of various testing techniques:
   ///
@@ -681,6 +719,14 @@ extension ParserTestCase {
         Parsed syntax tree:
         \(tree.debugDescription)
         """,
+      file: file,
+      line: line
+    )
+
+    assertDeferredParse(
+      source,
+      swiftVersion: swiftVersion,
+      languageFeatures: languageFeatures,
       file: file,
       line: line
     )
