@@ -168,6 +168,23 @@ struct DecodedBuildConfiguration {
   }
 }
 
+/// A static build configuration as it was received and decoded.
+private final class KnownBuildConfiguration {
+  let json: String
+  let configuration: DecodedBuildConfiguration?
+  /// Recognizes `json` with its sets in another order. Only made when a
+  /// configuration is first compared to this one.
+  private(set) lazy var matcher: BuildConfigurationMatcher? = {
+    var json = self.json
+    return json.withUTF8 { BuildConfigurationMatcher(json: $0) }
+  }()
+
+  init(json: String, configuration: DecodedBuildConfiguration?) {
+    self.json = json
+    self.configuration = configuration
+  }
+}
+
 /// A `PluginMessageHandler` that uses a `PluginProvider`.
 @_spi(PluginMessage)
 public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessageHandler {
@@ -177,17 +194,14 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   /// Syntax registry shared between multiple requests.
   let syntaxRegistry: ParsedSyntaxRegistry
 
-  /// Decoded static build configurations, keyed by their JSON representation.
+  /// The static build configurations that were decoded, most recent first.
   ///
-  /// A single handler can serve multiple compiler instances with different
-  /// build configurations, e.g. in SourceKit or with the in-process plugin
-  /// server, so this keeps more than the most recent one.
-  private var staticBuildConfigurationCache: LRUCache<String, DecodedBuildConfiguration>
-
-  /// The most recent static build configuration and its decoded result. The
-  /// compiler sends the same configuration with every request.
-  private var lastStaticBuildConfiguration:
-    (json: String, matcher: BuildConfigurationMatcher, configuration: DecodedBuildConfiguration?)? = nil
+  /// The compiler sends the same configuration with every request. A single
+  /// handler can serve multiple compiler instances with different build
+  /// configurations, e.g. in SourceKit or with the in-process plugin server, so
+  /// this keeps more than the most recent one.
+  private var knownBuildConfigurations: [KnownBuildConfiguration] = []
+  private static var maximumKnownBuildConfigurationCount: Int { 4 }
 
   /// Plugin host capability
   var hostCapability: HostCapability
@@ -195,44 +209,36 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   public init(provider: Provider) {
     self.provider = provider
     self.syntaxRegistry = ParsedSyntaxRegistry(cacheCapacity: 32)
-    self.staticBuildConfigurationCache = LRUCache(capacity: 4)
     self.hostCapability = HostCapability()
   }
 
   /// Decode the static build configuration from its JSON representation, or
-  /// return the cached result if the same configuration was decoded before.
+  /// return the result for the same configuration if it was decoded before.
   private func staticBuildConfiguration(fromJSON json: String?) -> DecodedBuildConfiguration? {
     guard var json else {
       return nil
     }
-    if let lastStaticBuildConfiguration {
-      // The JSON decoder returns the same string for a configuration it
-      // recognizes as the last one with its sets in another order, which this
-      // then tells apart without looking at its contents.
-      if json == lastStaticBuildConfiguration.json
-        || json.withUTF8({ lastStaticBuildConfiguration.matcher.matches($0) })
-      {
-        return lastStaticBuildConfiguration.configuration
+    // The compiler encodes sets in no particular order, so the JSON differs
+    // from request to request. The JSON decoder returns the same string for a
+    // configuration it recognizes as the last one with its sets in another
+    // order, which is then known without looking at its contents. Only a
+    // configuration that was decoded some other way has to be matched.
+    for (index, known) in knownBuildConfigurations.enumerated() {
+      if json == known.json || json.withUTF8({ known.matcher?.matches($0) ?? false }) {
+        if index != 0 {
+          knownBuildConfigurations.remove(at: index)
+          knownBuildConfigurations.insert(known, at: 0)
+        }
+        return known.configuration
       }
     }
-    // The compiler encodes sets in no particular order, so look configurations
-    // up by a key that doesn't depend on it.
-    let key = json.withUTF8 { canonicalBuildConfigurationKey($0) } ?? Array(json.utf8)
-    let cacheKey = String(decoding: key, as: UTF8.self)
-    let decoded: DecodedBuildConfiguration?
-    if let cached = staticBuildConfigurationCache[cacheKey] {
-      decoded = cached
-    } else {
-      decoded = json.withUTF8 {
-        try? JSON.decode(StaticBuildConfiguration.self, from: $0)
-      }.map(DecodedBuildConfiguration.init)
-      staticBuildConfigurationCache[cacheKey] = decoded
+    let decoded = json.withUTF8 {
+      try? JSON.decode(StaticBuildConfiguration.self, from: $0)
+    }.map(DecodedBuildConfiguration.init)
+    if knownBuildConfigurations.count == Self.maximumKnownBuildConfigurationCount {
+      knownBuildConfigurations.removeLast()
     }
-    if let matcher = json.withUTF8({ BuildConfigurationMatcher(json: $0) }) {
-      lastStaticBuildConfiguration = (json, matcher, decoded)
-    } else {
-      lastStaticBuildConfiguration = nil
-    }
+    knownBuildConfigurations.insert(KnownBuildConfiguration(json: json, configuration: decoded), at: 0)
     return decoded
   }
 
