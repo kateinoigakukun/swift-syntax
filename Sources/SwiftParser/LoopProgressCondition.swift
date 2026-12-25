@@ -21,6 +21,9 @@ struct LoopProgressCondition {
   init() {}
 
   /// Implementation of the above `evaluate` methods.
+  // Kept out of line: every loop of the parser checks its progress, and the
+  // comparison of two lexer positions and states is large next to the call.
+  @inline(never)
   fileprivate mutating func evaluate(_ currentToken: Lexer.Lexeme) -> Bool {
     defer {
       self.currentToken = currentToken
