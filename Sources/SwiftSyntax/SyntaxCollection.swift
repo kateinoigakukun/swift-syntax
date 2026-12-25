@@ -251,7 +251,13 @@ extension SyntaxCollection {
 }
 
 /// An iterator over a ``SyntaxCollection``.
-public struct SyntaxCollectionIterator<E: SyntaxProtocol>: IteratorProtocol {
+///
+/// `E` is only required to be a syntax node where the iterator is made and
+/// where it conforms to `IteratorProtocol`, not by the type itself: when
+/// the runtime makes the metadata of a generic type from its name, as code that
+/// isn't specialized for it asks it to, it looks up the conformances the type
+/// requires, which is slow the first time for each element type.
+public struct SyntaxCollectionIterator<E> {
   public typealias Element = E
 
   /// The arena in which `SyntaxData` get allocated as the children are traversed.
@@ -269,7 +275,9 @@ public struct SyntaxCollectionIterator<E: SyntaxProtocol>: IteratorProtocol {
     self.layoutBuffer = syntax.layoutBuffer
     self.index = layoutBuffer.startIndex
   }
+}
 
+extension SyntaxCollectionIterator: IteratorProtocol where E: SyntaxProtocol {
   public mutating func next() -> Element? {
     guard self.index < self.layoutBuffer.count else {
       return nil
