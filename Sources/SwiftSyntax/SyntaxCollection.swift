@@ -43,13 +43,38 @@ extension SyntaxCollection {
     // Extend the lifetime of children so their arenas don't get destroyed
     // before they can be added as children of the new arena.
     let raw = withExtendedLifetime(children) {
-      RawSyntax.makeLayout(
-        kind: Self.syntaxKind,
-        from: children.map { $0.raw },
-        arena: arena
-      )
+      // Called from another module, this is not specialized for `Children`, and
+      // `map` then does much more than making the layout: it asks the runtime for
+      // the types of the iterator, of its optional element and of the array, and
+      // calls through the sequence's witness table for every step. Arrays, which is
+      // what result builders and array literals pass, lend their elements directly.
+      let raw = children.withContiguousStorageIfAvailable { elements in
+        RawSyntax.makeLayout(kind: Self.syntaxKind, uninitializedCount: elements.count, arena: arena) { layout in
+          for index in 0..<elements.count {
+            layout.initializeElement(at: index, to: elements[index].raw)
+          }
+        }
+      }
+      return raw
+        ?? RawSyntax.makeLayout(
+          kind: Self.syntaxKind,
+          from: children.map { $0.raw },
+          arena: arena
+        )
     }
-    self = Syntax.forRoot(raw, rawNodeArena: RetainedRawSyntaxArena(arena)).cast(Self.self)
+    self = Self.uncheckedCast(Syntax.forRoot(raw, rawNodeArena: RetainedRawSyntaxArena(arena)))
+  }
+
+  /// `node`, which is known to be a collection of this kind, as `Self`.
+  ///
+  /// Unlike `cast`, this doesn't make a `Self?` on the way, for which code that
+  /// isn't specialized for `Self` has to ask the runtime for the type each time.
+  private static func uncheckedCast(_ node: Syntax) -> Self {
+    assert(node.raw.kind == Self.syntaxKind)
+    // Every collection is a struct whose only stored property is a `Syntax`, and
+    // nothing else can conform to `SyntaxProtocol`.
+    precondition(MemoryLayout<Self>.size == MemoryLayout<Syntax>.size)
+    return unsafeBitCast(node, to: Self.self)
   }
 
   public init(arrayLiteral elements: Element...) {
@@ -253,7 +278,12 @@ public struct SyntaxCollectionIterator<E: SyntaxProtocol>: IteratorProtocol {
       self.index += 1
     }
     // 'SyntaxCollection' always has non-nil children. We can thus force-unwrap the element at 'index'.
-    return Syntax(arena: arena, dataRef: layoutBuffer[self.index]!).cast(Element.self)
+    // The element is of the kind of the collection's elements, so this is never
+    // `nil`. Not unwrapping it to wrap it again saves code that isn't specialized
+    // for `Element` from asking the runtime for the type `Element?`.
+    let element = Element(Syntax(arena: arena, dataRef: layoutBuffer[self.index]!))
+    assert(element != nil, "a collection only has elements of its element type")
+    return element
   }
 }
 
