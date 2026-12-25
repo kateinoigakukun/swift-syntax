@@ -38,6 +38,13 @@ extension SyntaxProtocol {
         initialIndentation: initialIndentation
       )
     {
+      #if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+      let formatted =
+        self.hasError
+        ? self.formatted(using: format).trimmedDescription(matching: \.isWhitespace)
+        : writeFormattedText(using: format, trimmed: true)
+      SourceTemplateCache.verify(reusedFormattedText: text, isEqualTo: formatted, source: words)
+      #endif
       return text
     }
     // Subclasses can customize every decision of the formatter.

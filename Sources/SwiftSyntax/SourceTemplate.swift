@@ -622,3 +622,83 @@ private struct WordReplacer {
     return newLength
   }
 }
+
+#if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+// MARK: - Verification
+
+/// What a build with `SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES` checks each time it
+/// reuses something: that it is what parsing or formatting the source text gives.
+/// Such a build has no use for the cache, it only finds out whether it is right.
+extension SourceTemplateCache {
+  /// How many trees and formatted texts were reused and found to be right.
+  public nonisolated(unsafe) static var verifiedTreeCount = 0
+  public nonisolated(unsafe) static var verifiedFormattedTextCount = 0
+
+  /// Stops the process if `reused`, which was made from a remembered tree, is not
+  /// the same tree as `parsed`, which the parser made from `source`.
+  public static func verify(reusedTree reused: Syntax, isIdenticalTo parsed: Syntax, source: SourceWords) {
+    guard isIdentical(reused.raw, parsed.raw) else {
+      fatalError(
+        """
+        A reused tree is different from the parsed one for:
+        \(String(decoding: source.source, as: UTF8.self))
+        reused: \(reused.debugDescription(includeTrivia: true))
+        parsed: \(parsed.debugDescription(includeTrivia: true))
+        """
+      )
+    }
+    verifiedTreeCount += 1
+  }
+
+  /// Stops the process if `reused`, which was made from a remembered text, is not
+  /// `formatted`, the result of formatting the tree parsed from `source`.
+  public static func verify(reusedFormattedText reused: String, isEqualTo formatted: String, source: SourceWords) {
+    guard reused == formatted else {
+      fatalError(
+        """
+        A reused formatted text is different from the formatted one for:
+        \(String(decoding: source.source, as: UTF8.self))
+        reused: \(reused)
+        formatted: \(formatted)
+        """
+      )
+    }
+    verifiedFormattedTextCount += 1
+  }
+
+  private static func isIdentical(_ node: RawSyntax, _ other: RawSyntax) -> Bool {
+    guard node.kind == other.kind, node.byteLength == other.byteLength, node.totalNodes == other.totalNodes else {
+      return false
+    }
+    if let token = node.tokenView {
+      guard let otherToken = other.tokenView else {
+        return false
+      }
+      return token.rawKind == otherToken.rawKind && token.rawText == otherToken.rawText
+        && token.presence == otherToken.presence
+        && (token.tokenDiagnostic == nil) == (otherToken.tokenDiagnostic == nil)
+        && token.leadingTriviaByteLength == otherToken.leadingTriviaByteLength
+        && token.formLeadingTrivia() == otherToken.formLeadingTrivia()
+        && token.formTrailingTrivia() == otherToken.formTrailingTrivia()
+    }
+    guard let layout = node.layoutView, let otherLayout = other.layoutView,
+      layout.recursiveFlags == otherLayout.recursiveFlags, layout.children.count == otherLayout.children.count
+    else {
+      return false
+    }
+    for (child, otherChild) in zip(layout.children, otherLayout.children) {
+      switch (child, otherChild) {
+      case (nil, nil):
+        break
+      case (let child?, let otherChild?):
+        guard isIdentical(child, otherChild) else {
+          return false
+        }
+      default:
+        return false
+      }
+    }
+    return true
+  }
+}
+#endif

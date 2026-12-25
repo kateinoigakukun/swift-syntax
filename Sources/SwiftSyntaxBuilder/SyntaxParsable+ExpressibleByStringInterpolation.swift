@@ -112,6 +112,12 @@ extension SyntaxParseable {
         makeArena: { ParsingRawSyntaxArena(parseTriviaFunction: TriviaParser.parseTrivia) }
       )
     {
+      #if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+      let parsed = source.withUnsafeBufferPointer { buffer in
+        Parser.withParser(source: buffer) { Self.parse(from: &$0) }
+      }
+      SourceTemplateCache.verify(reusedTree: tree, isIdenticalTo: Syntax(parsed), source: words)
+      #endif
       return tree.cast(Self.self)
     }
     let node = source.withUnsafeBufferPointer { buffer in

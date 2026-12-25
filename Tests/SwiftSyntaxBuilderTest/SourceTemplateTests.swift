@@ -157,6 +157,71 @@ final class SourceTemplateTests: XCTestCase {
     }
   }
 
+  /// Source text in which the parser gives words a meaning that depends on where
+  /// they are, or in which a word is next to something that changes what it is.
+  func testReplacedWordsWithSpecialMeaning() {
+    let sources = [
+      "@available(macOS 10, iOS 13, *) func f() {}", "@available(*, deprecated: 5.1, message: \"a b\") let a = 1",
+      "@ available(iOS 17, *) func f() {}", "@available(swift 5) func f() {}", "@available(iOS, introduced: 13) func f() {}",
+      "#if canImport(A, _version: 5)\na\n#endif", "#if compiler(>=5) && swift(<6)\na\n#elseif os(iOS)\nb\n#else\nc\n#endif",
+      "# warning(\"a\")", "# error(\"a\")", "#line 5", "#if a\n#warning(\"b\")\n#endif", "#if a\n#erro\n#elif b\n#endif",
+      "@_specialize(exported: true, kind: full, where T == Int) func f<T>(a: T) {}", "@differentiable(reverse, wrt: a) func f(a: B) {}",
+      "@objc(a:b:) func f(a: A, b: B) {}", "@_implements(P, f(a:)) func g(a: A) {}", "@_dynamicReplacement(for: f(a:)) func g(a: A) {}",
+      "@_spi(A) import B", "@backDeployed(before: iOS 17, macOS 14) func f() {}",
+      "@_originallyDefinedIn(module: \"A\", iOS 17) struct B {}", "@_semantics(\"a.b\") func f() {}", "@_effects(readonly) func f() {}",
+      "@_effects(notEscaping a.**) func f(a: A) {}", "@exclusivity(checked) var a: A", "@abi(func a(b: C)) func d(b: C) {}",
+      "@_private(sourceFile: \"a\") import B", "@_expose(Cxx, \"a\") func f() {}", "@_expose(wasm, \"a\") func f() {}",
+      "@_cdecl(\"a\") func f() {}", "@inline(__always) func f() {}", "@inline(never) func f() {}", "@_optimize(speed) func f() {}",
+      "@_unavailableFromAsync(message: \"a\") func f() {}", "@lifetime(borrow a) func f(a: A) -> B {}",
+      "@_lifetime(copy a, b: c) func f(a: A, c: C) -> B {}", "@storageRestrictions(initializes: a, accesses: b) init(c: C) {}",
+      "@_typeEraser(A) protocol P {}", "@_projectedValueProperty($a) var a: A", "@_nonSendable(_assumed) struct A {}",
+      "@_rawLayout(like: T) struct A<T>: ~Copyable {}", "@_rawLayout(size: 4, alignment: 4) struct A: ~Copyable {}",
+      "@attached(member, names: named(a), prefixed(_), arbitrary) macro A() = #externalMacro(module: \"B\", type: \"C\")",
+      "@freestanding(expression) macro a<T>(_ b: T) -> T = #externalMacro(module: \"B\", type: \"C\")", "@_section(\"a\") let b = 1",
+      "@convention(c, cType: \"a (*)(b)\") (A) -> B", "@convention(block) () -> A", "@_alignment(16) struct A {}",
+      "@Sendable @MainActor (a: A) async throws(B) -> C", "@a(b: 1, 2, c) @d.e<F>(g) var h: I",
+      "func f<each T>(a: repeat each T) -> (repeat each T) { (repeat each a) }", "let a: A<3, B> = [1, 2, 3]", "let a: [3 of [2 of A]]",
+      "let a = b as? [C: D] ?? [:]", "a = b ? c : d", "a = B ? C : D", "a = b ? .c(1) : .d(e: 2)", "f(a: 1, 2, b)", "f(1 ..< 2, 3 ... 4)",
+      "$0.a + $1", "$0a", "a.0.b", "a.0x1", "1.a", "1 .a", "a[0] = 1", "[1: 2, 3: 4]", "(1, 2).0", "x = 1\ny = 2", "x = 1; y = 2",
+      "\"a \\(b) c \\(1) d 2\"", "\"\\(a, b: 1)\"", "\"1 2 3\"", "\"\\0 1 \\t2\"", "\"\\u{1} \\u{a} \\u{1F600} \\u{A1}\"",
+      "#\"a 1 \\b \\#(c) \\#u{1}\"#", "\"\"\"\n  a 1\n  \\(b) 2\n  \"\"\"", "\"\"\"\n  a \\\n  b\n  \"\"\"", "/a 1 (?<b>c){2,3}/", "#/a 1 \\d{2} b/#",
+      "a /* b 1 */ c // d 2\ne", "/// a b 1\nfunc f() {}", "/** a 1 */ func f() {}", "<#a 1 b#>", "<#T##a 1##b#>",
+      "func f(a b: C, _ d: E..., f: inout G, h: @escaping (I) -> J = { $0 }) rethrows -> some K {}",
+      "func f(a: A, b: B) {}", "func f(A, B) {}", "func f(a A: B) {}", "func f(a: A, B)", "{ (a: A, b) in a }", "{ [weak a, unowned(safe) b = c] in a }",
+      "if case .a(let b) = c, let d, var e = f {}", "if let a = b as? C<D> {}", "guard let a else { return }", "let (a, b) = c", "let a: (B, C) = d",
+      "switch a { case let b as C: d\ncase is E: f\ncase 1, 2: g\ndefault: h }", "do { try a() } catch let b as C where b.d { e } catch { f }",
+      "var a: Int { get async throws { 1 } }", "var a: Int { _read { yield b } _modify { yield &b } }", "var a: Int { willSet(b) { } didSet { } }",
+      "var a: Int { init(initialValue) initializes(b) accesses(c) { } get { b } }", "subscript(a: A) -> B { get { c } set(d) { e = d } }",
+      "protocol A: B where C == D { associatedtype E: F = G\nvar a: E { get set }\nfunc f() -> Self }",
+      "enum A: Int { case a = 1, b = 2\nindirect case c(A) }", "actor A { nonisolated func f() {} }", "distributed actor A {}",
+      "import struct A.B", "import a.b", "@testable import A", "typealias A<B> = C<B, D>", "func f() where A: B, C == D {}",
+      "extension A where B: C, D == E {}", "let a = b.c!.d?.e ?? f", "a.b(c: d)[e]?.f { g in h } i: { j }", "try! a.b(c)", "await a.b",
+      "a is B", "a as B", "A.self", "a.self", "A.Type", "A.Protocol", "a.init(b)", "A.init(b:)", "a.b.c<D>.e", "A<B>.c", "A<B>()", "a<b>()",
+      "a < b, c > (d)", "(a < b, c > d)", "a<B, C>(d)", "a < B > c", "[A]()", "[A: B]()", "A?.none", "a ?? B.c", "inout A", "consuming A", "sending A",
+      "~Copyable", "A & ~Copyable", "some A<B>", "any A.Type", "(any A)?", "A.B.C", "a::b", "A::b.c", "() -> ()", "(A) async -> B",
+      "#externalMacro(module: \"a\", type: \"B\")", "#a(b, c: 1) { d }", "#if DEBUG\nlet a = 1\n#endif", "#fileID + #function", "#colorLiteral(red: 1, green: 0.5, blue: 0, alpha: 1)",
+      "let a = 0x1F, b = 0b1, c = 0o7, d = 1_000, e = 1e5, f = 0x1p3", "f(0xFF, 0x0)", "f( 1 )", "f(\n  1,\n  2\n)", "[\n  1,\n  0x2\n]",
+      "return a", "return 1", "throw A.b", "defer { a() }", "for a in 1 ... 3 { }", "for case let a? in b { }", "while a < 1 { }", "repeat { } while a",
+      "a: do { continue a }", "break a", "fallthrough", "discard self", "then 1", "if a { 1 } else { 2 }", "let a = if b { 1 } else { 2 }",
+      "unsafe a", "unsafe(a)", "copy(a)", "consume(a)", "each(a)", "any(a)", "some(a)", "async(a)", "await(a)", "yield(a)", "discard(a)", "macro(a)", "actor(a)",
+      "let async = 1", "let actor = a", "let macro: A", "func async() {}", "a.async", "a.default", "a.for", "A.func", ".init", ".a(b)", "a ? .b : .c",
+    ]
+    var generator = Generator(state: 13)
+    withStringInterpolationParsingErrorsSuppressed {
+      for source in sources {
+        for iteration in 0..<12 {
+          let source = iteration == 0 ? source : replaceWords(in: source, using: &generator)
+          check(source, as: DeclSyntax.self)
+          check(source, as: ExprSyntax.self)
+          check(source, as: TypeSyntax.self)
+          check(source, as: CodeBlockItemListSyntax.self)
+          check(source, as: AttributeSyntax.self)
+          check(source, as: MemberBlockItemListSyntax.self)
+        }
+      }
+    }
+  }
+
   #if canImport(Foundation)
   /// Replaces words in declarations of this package.
   func testReplacedWordsInSourceFiles() throws {

@@ -14,6 +14,10 @@
 @_spi(ExperimentalLanguageFeatures) internal import SwiftParser
 public import SwiftSyntaxMacros
 
+#if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+@_spi(RawSyntax) internal import SwiftSyntax
+#endif
+
 #if RESILIENT_LIBRARIES
 @_implementationOnly private import _SwiftSyntaxCShims
 #else
@@ -105,6 +109,13 @@ public class CompilerPluginMessageListener<Connection: MessageConnection, Handle
     #else
     while handleNextMessage() {}
     try self.handler.shutDown()
+    #if SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES
+    fputs(
+      "verified \(SourceTemplateCache.verifiedTreeCount) reused trees, "
+        + "\(SourceTemplateCache.verifiedFormattedTextCount) reused formatted texts\n",
+      swift_syntax_stderr
+    )
+    #endif
     #endif
   }
 

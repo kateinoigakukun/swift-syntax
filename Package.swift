@@ -485,6 +485,14 @@ for target in package.targets where target.type != .plugin {
   target.swiftSettings = (target.swiftSettings ?? []) + [.enableUpcomingFeature("MemberImportVisibility")]
 }
 
+/// Check everything that is made from a remembered syntax tree or formatted text
+/// against parsing and formatting the source text, see `SourceTemplateCache`.
+if hasEnvironmentVariable("SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES") {
+  for target in package.targets where target.type != .plugin {
+    target.swiftSettings = (target.swiftSettings ?? []) + [.define("SWIFTSYNTAX_VERIFY_SOURCE_TEMPLATES")]
+  }
+}
+
 // MARK: - Parse build arguments
 
 func hasEnvironmentVariable(_ name: String) -> Bool {
