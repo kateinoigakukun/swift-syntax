@@ -299,6 +299,8 @@ final class BuildConfigurationMatcher {
   /// The JSON with whitespace removed and each array of strings replaced by
   /// `BuildConfigurationKeyBuilder.stringArrayPlaceholder`.
   private let skeleton: [UInt8]
+  /// The ranges of `skeleton` between its placeholders.
+  private let segments: [Range<Int>]
   private let stringArrays: [StringArray]
   /// For each element of each array of strings, the last `generation` in
   /// which it was seen.
@@ -354,6 +356,14 @@ final class BuildConfigurationMatcher {
     }
     self.storage = storage
     self.skeleton = builder.output
+    var segments: [Range<Int>] = []
+    var segmentStart = 0
+    for (i, byte) in builder.output.enumerated() where byte == BuildConfigurationKeyBuilder.stringArrayPlaceholder {
+      segments.append(segmentStart..<i)
+      segmentStart = i + 1
+    }
+    segments.append(segmentStart..<builder.output.count)
+    self.segments = segments
     self.stringArrays = stringArrays
     self.seen = UnsafeMutableBufferPointer<UInt32>.allocate(capacity: max(seenCount, 1))
     self.seen.initialize(repeating: 0)
@@ -595,12 +605,18 @@ final class BuildConfigurationMatcher {
   /// If `input` starts with the same configuration, with the elements of its
   /// arrays of strings in any order, returns its number of bytes.
   func matchingCount(atStartOf input: UnsafeBufferPointer<UInt8>) -> Int? {
-    generation &+= 1
-    if generation == 0 {
-      // Wrapped around; forget all marks.
-      for i in seen.indices { seen[i] = 0 }
-      generation = 1
+    // JSON usually has no whitespace, so everything but the arrays of strings
+    // is the same bytes. Only look at its structure if that's not so.
+    beginMatching()
+    var segmentScanner = Scanner(matcher: self, input: input)
+    if segmentScanner.segments() {
+      if !escaped {
+        segmentScanner.skipWhitespace()
+      }
+      return segmentScanner.index
     }
+
+    beginMatching()
     var scanner = Scanner(matcher: self, input: input)
     guard scanner.value(depth: 0) else {
       return nil
@@ -612,6 +628,16 @@ final class BuildConfigurationMatcher {
       return nil
     }
     return scanner.index
+  }
+
+  /// Forgets which elements were seen.
+  private func beginMatching() {
+    generation &+= 1
+    if generation == 0 {
+      // Wrapped around; forget all marks.
+      for i in seen.indices { seen[i] = 0 }
+      generation = 1
+    }
   }
 
   /// Walks JSON like `BuildConfigurationKeyBuilder`, comparing what it would
@@ -664,6 +690,27 @@ final class BuildConfigurationMatcher {
 
     func stringEnd(from start: Int) -> Int? {
       return SwiftCompilerPluginMessageHandling.stringEnd(in: input, from: start, escaped: matcher.escaped)
+    }
+
+    /// Consumes the whole configuration if it has no whitespace outside of its
+    /// arrays of strings.
+    mutating func segments() -> Bool {
+      return matcher.skeleton.withUnsafeBufferPointer { skeleton in
+        for segment in matcher.segments {
+          if segment.lowerBound != 0 {
+            guard index < input.count, input[index] == UInt8(ascii: "["), stringArray() else {
+              return false
+            }
+          }
+          guard input.count - index >= segment.count,
+            BuildConfigurationMatcher.equal(skeleton, segment, input, index..<(index + segment.count))
+          else {
+            return false
+          }
+          index += segment.count
+        }
+        return true
+      }
     }
 
     mutating func value(depth: Int) -> Bool {
