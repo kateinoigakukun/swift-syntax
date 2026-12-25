@@ -12,63 +12,82 @@
 
 /// Simple LRU cache.
 @_spi(Testing)
-public class LRUCache<Key: Hashable, Value> {
-  private class _Node {
-    unowned var prev: _Node? = nil
-    unowned var next: _Node? = nil
-
+public struct LRUCache<Key: Hashable, Value> {
+  private struct Entry {
     let key: Key
     var value: Value
-
-    init(key: Key, value: Value) {
-      self.key = key
-      self.value = value
-    }
+    /// The index of the entry that was used after this one, or `none`.
+    var newer: Int
+    /// The index of the entry that was used before this one, or `none`.
+    var older: Int
   }
 
-  private var table: [Key: _Node]
+  private static var none: Int { -1 }
 
-  // Double linked list
-  private unowned var head: _Node?
-  private unowned var tail: _Node?
+  /// The index in `entries` of each key.
+  private var table: [Key: Int] = [:]
+  /// The entries in no particular order, linked from the newest to the oldest.
+  private var entries: [Entry] = []
+  private var newest = Self.none
+  private var oldest = Self.none
 
   public let capacity: Int
 
   public init(capacity: Int) {
-    self.table = [:]
-    self.head = nil
-    self.tail = nil
     self.capacity = capacity
   }
 
   public var count: Int {
-    return table.count
+    return entries.count
   }
 
   public subscript(key: Key) -> Value? {
-    get {
-      guard let node = table[key] else {
+    mutating get {
+      guard let index = table[key] else {
         return nil
       }
-      moveToHead(node: node)
-      return node.value
+      markNewest(index)
+      return entries[index].value
     }
 
     set {
       switch (table[key], newValue) {
-      case let (nil, newValue?):  // create.
-        self.ensureCapacityForNewValue()
-        let node = _Node(key: key, value: newValue)
-        addToHead(node: node)
-        table[key] = node
+      case (nil, let newValue?):  // create.
+        guard capacity > 0 else {
+          return
+        }
+        let entry = Entry(key: key, value: newValue, newer: Self.none, older: Self.none)
+        let index: Int
+        if entries.count < capacity {
+          index = entries.count
+          entries.append(entry)
+        } else {
+          // Replace the oldest entry.
+          index = oldest
+          unlink(index)
+          table[entries[index].key] = nil
+          entries[index] = entry
+        }
+        table[key] = index
+        linkAsNewest(index)
 
-      case let (node?, newValue?):  // update.
-        moveToHead(node: node)
-        node.value = newValue
+      case (let index?, let newValue?):  // update.
+        markNewest(index)
+        entries[index].value = newValue
 
-      case let (node?, nil):  // delete.
-        remove(node: node)
+      case (let index?, nil):  // delete.
+        unlink(index)
         table[key] = nil
+        // Fill the gap with the last entry.
+        let last = entries.count - 1
+        if index != last {
+          let moved = entries[last]
+          entries[index] = moved
+          table[moved.key] = index
+          if moved.newer == Self.none { newest = index } else { entries[moved.newer].older = index }
+          if moved.older == Self.none { oldest = index } else { entries[moved.older].newer = index }
+        }
+        entries.removeLast()
 
       case (nil, nil):  // no-op.
         break
@@ -76,41 +95,25 @@ public class LRUCache<Key: Hashable, Value> {
     }
   }
 
-  private func ensureCapacityForNewValue() {
-    while self.table.count >= self.capacity, let tail = self.tail {
-      remove(node: tail)
-      table[tail.key] = nil
-    }
-  }
-
-  private func moveToHead(node: _Node) {
-    if node === self.head {
+  private mutating func markNewest(_ index: Int) {
+    if index == newest {
       return
     }
-    remove(node: node)
-    addToHead(node: node)
+    unlink(index)
+    linkAsNewest(index)
   }
 
-  private func addToHead(node: _Node) {
-    node.next = self.head
-    node.next?.prev = node
-    node.prev = nil
-    self.head = node
-    if self.tail == nil {
-      self.tail = node
-    }
+  private mutating func linkAsNewest(_ index: Int) {
+    entries[index].newer = Self.none
+    entries[index].older = newest
+    if newest == Self.none { oldest = index } else { entries[newest].newer = index }
+    newest = index
   }
 
-  private func remove(node: _Node) {
-    node.next?.prev = node.prev
-    node.prev?.next = node.next
-    if node === self.head {
-      self.head = node.next
-    }
-    if node === self.tail {
-      self.tail = node.prev
-    }
-    node.prev = nil
-    node.next = nil
+  private mutating func unlink(_ index: Int) {
+    let newer = entries[index].newer
+    let older = entries[index].older
+    if newer == Self.none { newest = older } else { entries[newer].older = older }
+    if older == Self.none { oldest = newer } else { entries[older].newer = newer }
   }
 }

@@ -171,7 +171,7 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
   /// A single handler can serve multiple compiler instances with different
   /// build configurations, e.g. in SourceKit or with the in-process plugin
   /// server, so this keeps more than the most recent one.
-  let staticBuildConfigurationCache: LRUCache<String, DecodedBuildConfiguration>
+  private var staticBuildConfigurationCache: LRUCache<String, DecodedBuildConfiguration>
 
   /// The most recent static build configuration and its decoded result. The
   /// compiler sends the same configuration with every request.
