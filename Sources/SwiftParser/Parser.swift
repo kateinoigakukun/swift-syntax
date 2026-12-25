@@ -114,6 +114,11 @@ public struct Parser {
   /// See comments in ``LookaheadRanges``
   public internal(set) var lookaheadRanges = LookaheadRanges()
 
+  /// Whether to record how far the parser looked ahead to parse each node, see
+  /// `registerNodeForIncrementalParse`. Only set while parsing a source file,
+  /// since an incremental parse only reuses nodes of a `SourceFileSyntax`.
+  var recordsLookaheadLengths = false
+
   /// Parser should own a ``LookaheadTracker`` so that we can share one `furthestOffset` in a parse.
   private let lookaheadTrackerOwner: LookaheadTrackerOwner
 

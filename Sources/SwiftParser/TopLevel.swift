@@ -40,6 +40,9 @@ extension Parser {
   /// ``Parser/parse(source:parseTransition:filenameForDiagnostics:languageVersion:enableBareSlashRegexLiteral:)-7tndx``
   /// API calls.
   mutating func parseSourceFile() -> RawSourceFileSyntax {
+    self.recordsLookaheadLengths = true
+    defer { self.recordsLookaheadLengths = false }
+
     let shebang: RawTokenSyntax?
     let items: RawCodeBlockItemListSyntax
 
