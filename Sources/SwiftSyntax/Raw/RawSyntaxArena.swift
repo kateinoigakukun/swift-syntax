@@ -343,11 +343,13 @@ extension RawSyntaxArena {
       return try body()
     }
     let scope = SharedArenaScope()
-    return try withExtendedLifetime(scope) {
-      swiftsyntax_thread_local_arena_set(Unmanaged.passUnretained(scope).toOpaque())
-      defer { swiftsyntax_thread_local_arena_set(nil) }
-      return try body()
+    swiftsyntax_thread_local_arena_set(Unmanaged.passUnretained(scope).toOpaque())
+    defer {
+      swiftsyntax_thread_local_arena_set(nil)
+      // The thread-local slot doesn't retain the scope.
+      withExtendedLifetime(scope) {}
     }
+    return try body()
   }
 
   /// The arena to allocate a node in that is built from other nodes: the one

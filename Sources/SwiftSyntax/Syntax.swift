@@ -119,9 +119,7 @@ public struct Syntax: SyntaxProtocol, SyntaxHashable {
   ///     has a chance to retain it.
   static func forRoot(_ raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> Syntax {
     precondition(rawNodeArena == raw.arenaReference)
-    if let scope = SharedArenaScope.current,
-      let shared = scope._withUnsafeGuaranteedRef({ SyntaxDataArena.shared(in: $0, for: raw) })
-    {
+    if let scope = SharedArenaScope.current, let shared = SyntaxDataArena.shared(in: scope, for: raw) {
       return Self(arena: shared.arena, dataRef: shared.root)
     }
     let arena = SyntaxDataArena.make(raw: raw, rawNodeArena: rawNodeArena)
@@ -520,10 +518,20 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     let isShared: Bool
   }
 
+  /// The header, read in place. Reading the `header` property checks at run
+  /// time that nothing is modifying it, on every access to a node.
+  ///
+  /// The constants in it never change. The other fields are only read or
+  /// written while `mutex` is held, or before the arena is shared.
+  @inline(__always)
+  private var headerPointer: UnsafeMutablePointer<Header> {
+    return withUnsafeMutablePointerToHeader { $0 }
+  }
+
   /// The root of the tree that `dataRef` is in.
   @inline(__always)
   func root(of dataRef: SyntaxDataReference) -> SyntaxDataReference {
-    if _fastPath(!header.isShared) {
+    if _fastPath(!headerPointer.pointee.isShared) {
       return root
     }
     var dataRef = dataRef
@@ -540,7 +548,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     }
   }
 
-  private func mutex() -> PlatformMutex { PlatformMutex(opaque: header.mutex) }
+  private func mutex() -> PlatformMutex { PlatformMutex(opaque: headerPointer.pointee.mutex) }
 
   static func make(raw: RawSyntax, rawNodeArena: RetainedRawSyntaxArena) -> SyntaxDataArena {
     precondition(rawNodeArena == raw.arenaReference)
@@ -577,20 +585,21 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
   /// If `raw` is in the arena that the nodes of `scope` are built in, the data
   /// of a new tree with `raw` as its root, in the arena the trees of the scope
   /// share.
-  @inline(__always)
   static func shared(
-    in scope: SharedArenaScope,
+    in scope: Unmanaged<SharedArenaScope>,
     for raw: RawSyntax
   ) -> (arena: SyntaxDataArena, root: SyntaxDataReference)? {
-    guard scope.isBuilding(in: raw.arenaReference) else {
-      return nil
+    return scope._withUnsafeGuaranteedRef { scope in
+      guard scope.isBuilding(in: raw.arenaReference) else {
+        return nil
+      }
+      if let arena = scope.dataArena, let root = arena.makeRoot(raw) {
+        return (arena, root)
+      }
+      let arena = makeShared(rawNodeArena: raw.arenaReference.retained)
+      scope.dataArena = arena
+      return (arena, arena.makeRoot(raw)!)
     }
-    if let arena = scope.dataArena, let root = arena.makeRoot(raw) {
-      return (arena, root)
-    }
-    let arena = makeShared(rawNodeArena: raw.arenaReference.retained)
-    scope.dataArena = arena
-    return (arena, arena.makeRoot(raw)!)
   }
 
   private static func makeShared(rawNodeArena: RetainedRawSyntaxArena) -> SyntaxDataArena {
@@ -653,7 +662,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
   }
 
   var unparsed: UnparsedSyntax? {
-    header.unparsed
+    headerPointer.pointee.unparsed
   }
 
   /// The raw node of the given node, or `nil` if it is the root of a tree that has
@@ -678,7 +687,7 @@ final class SyntaxDataArena: ManagedBuffer<SyntaxDataArena.Header, UInt> {
     if let raw = Self.rawIfParsed(root) {
       return raw
     }
-    let unparsed = header.unparsed!
+    let unparsed = headerPointer.pointee.unparsed!
     let parsed = unparsed.parse(unparsed.sourceText)
     let raw = parsed.raw
     precondition(!parsed.hasParent, "parsing has to return the root of a tree")
