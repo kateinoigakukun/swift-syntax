@@ -1031,6 +1031,41 @@ extension RawSyntax {
     }
   }
 
+  /// Whether a present token in this tree has a trivia piece for newlines that
+  /// stands for no text, like `.newlines(0)`.
+  ///
+  /// Only a token that was made from trivia pieces can have one: the pieces of a
+  /// parsed token are those of its text.
+  @_spi(RawSyntax)
+  public var hasEmptyNewlineTriviaPiece: Bool {
+    switch header {
+    case .smolParsedToken, .parsedToken:
+      return false
+    case .materializedToken:
+      let token = asMaterializedToken
+      guard token.presence == .present else {
+        return false
+      }
+      func isEmptyNewline(_ piece: RawTriviaPiece) -> Bool {
+        switch piece {
+        case .newlines(let count), .carriageReturns(let count), .carriageReturnLineFeeds(let count):
+          return count <= 0
+        default:
+          return false
+        }
+      }
+      return token.leadingTrivia.contains(where: isEmptyNewline) || token.trailingTrivia.contains(where: isEmptyNewline)
+    case .layout:
+      var result = false
+      self.forEachChildInSourceOrder { child in
+        if !result, child.hasEmptyNewlineTriviaPiece {
+          result = true
+        }
+      }
+      return result
+    }
+  }
+
   /// Writes this node's syntax text into `destination`, advancing `written` by what
   /// it wrote.
   private func writeSyntaxTextBytes(to destination: UnsafeMutablePointer<UInt8>, at written: inout Int) {

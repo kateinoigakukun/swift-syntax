@@ -65,6 +65,79 @@ final class UnparsedSyntaxTests: XCTestCase {
     }
   }
 
+  /// A parsed node whose text has nothing that indenting adds to is appended
+  /// as it is. Interpolating has to give what indenting gives for any node.
+  func testInterpolatedParsedNodeIsIndented() {
+    func name(leading: Trivia = [], trailing: Trivia = []) -> ExprSyntax {
+      let token = TokenSyntax.identifier("a", leadingTrivia: leading, trailingTrivia: trailing)
+      return ExprSyntax(DeclReferenceExprSyntax(baseName: token))
+    }
+    func string(_ content: String) -> ExprSyntax {
+      return ExprSyntax(
+        StringLiteralExprSyntax(
+          openingQuote: .multilineStringQuoteToken(trailingTrivia: .newline),
+          segments: [.stringSegment(StringSegmentSyntax(content: .stringSegment(content)))],
+          closingQuote: .multilineStringQuoteToken()
+        )
+      )
+    }
+    var nodes: [ExprSyntax] = [
+      name(),
+      name(leading: .newline),
+      name(trailing: .newline),
+      name(leading: [.newlines(0)]),
+      name(trailing: [.newlines(0), .spaces(1)]),
+      name(leading: [.carriageReturns(0)]),
+      name(leading: [.carriageReturnLineFeeds(0), .spaces(2)]),
+      name(leading: [.carriageReturns(1)]),
+      name(leading: [.carriageReturnLineFeeds(1)]),
+      name(leading: [.verticalTabs(1)]),
+      name(leading: [.formfeeds(1)]),
+      name(leading: [.spaces(0)]),
+      name(leading: [.lineComment("// a")]),
+      name(leading: [.blockComment("/* a\n b */")]),
+      name(leading: [.blockComment("/* a\u{2028} b */")]),
+      name(trailing: [.docBlockComment("/** a\r\n b */")]),
+      string("a"),
+      string("a\n"),
+      string("a\r"),
+      string("a\u{0B}"),
+      string("a\u{0C}"),
+      string("a\u{85}"),
+      string("a\u{2028}"),
+      string("a\u{2029}"),
+      string("\u{E9}"),
+      string("\u{2030}"),
+    ]
+    let sources = [
+      "a + b", "f(\n  a,\n  b\n)", "\"\"\"\n  a\n  b\n  \"\"\"", "a /* b\n c */ + d", "{\n  a\n}()", "a // b\n + c",
+      "\"a\\(b)c\"", "[\r\n1,\r2]", "\"\u{E9}\"", "a\n",
+    ]
+    for source in sources {
+      nodes.append(parse(source, as: ExprSyntax.self))
+    }
+    for node in nodes {
+      for indentation: Trivia in [.spaces(2), .tab] {
+        var interpolation = SyntaxStringInterpolation(literalCapacity: 0, interpolationCount: 0)
+        interpolation.appendLiteral("{\n\(indentation)")
+        interpolation.appendInterpolation(node)
+        interpolation.appendLiteral("x}")
+        let result = SourceFileSyntax(stringInterpolation: interpolation)
+        XCTAssertEqual(
+          result.description,
+          "{\n\(indentation)\(node.indented(by: indentation).description)x}",
+          "\(node.debugDescription(includeTrivia: true))"
+        )
+      }
+      // Without indentation before it, the node is not indented.
+      var interpolation = SyntaxStringInterpolation(literalCapacity: 0, interpolationCount: 0)
+      interpolation.appendLiteral("{")
+      interpolation.appendInterpolation(node)
+      interpolation.appendLiteral("x}")
+      XCTAssertEqual(SourceFileSyntax(stringInterpolation: interpolation).description, "{\(node.description)x}")
+    }
+  }
+
   private func checkAll(_ source: String, file: StaticString = #filePath, line: UInt = #line) {
     check(source, as: ExprSyntax.self, file: file, line: line)
     check(source, as: DeclSyntax.self, file: file, line: line)

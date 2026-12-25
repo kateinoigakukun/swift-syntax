@@ -106,14 +106,35 @@ extension SyntaxStringInterpolation: StringInterpolationProtocol {
       self.lastIndentation = nil
       return
     }
-    let indentedNode: Node
-    if let lastIndentation {
-      indentedNode = node.indented(by: lastIndentation)
+    let text = node.syntaxTextBytes
+    if let lastIndentation, Self.indentingMayChange(node, text: text) {
+      sourceText.append(contentsOf: node.indented(by: lastIndentation).syntaxTextBytes)
     } else {
-      indentedNode = node
+      sourceText.append(contentsOf: text)
     }
-    sourceText.append(contentsOf: indentedNode.syntaxTextBytes)
     self.lastIndentation = nil
+  }
+
+  /// Whether `node.indented(by:)` can be different from `node`, whose text is
+  /// `text`.
+  ///
+  /// Indenting adds indentation after each trivia piece that is a newline and
+  /// after each string segment that ends with one, and inside of comments with
+  /// newlines. Most nodes that are interpolated are a name or a type on one line,
+  /// which this finds out without walking the tree to make a new one.
+  private static func indentingMayChange(_ node: some SyntaxProtocol, text: [UInt8]) -> Bool {
+    for byte in text {
+      switch byte {
+      case UInt8(ascii: "\n"), UInt8(ascii: "\r"), 0x0B, 0x0C, 0xC2, 0xE2:
+        // A newline, or the first byte of U+0085, U+2028 or U+2029, which are
+        // newlines as characters at the end of a string segment.
+        return true
+      default:
+        break
+      }
+    }
+    // A trivia piece like `.newlines(0)` has no text, but is still indented after.
+    return Syntax(node).raw.hasEmptyNewlineTriviaPiece
   }
 
   /// Appends the text that indenting the tree parsed from `text` by `indentation`
