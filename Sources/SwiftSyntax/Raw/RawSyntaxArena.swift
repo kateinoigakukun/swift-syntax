@@ -206,7 +206,11 @@ public class RawSyntaxArena {
   private func forEachChildRef(_ body: (RawSyntaxArenaRef) -> Void) {
     if let firstChildRef { body(firstChildRef) }
     if let secondChildRef { body(secondChildRef) }
-    for childRef in childRefs { body(childRef) }
+    // Most arenas have no more children. Iterating the empty set would still
+    // retain and release its storage.
+    if !childRefs.isEmpty {
+      for childRef in childRefs { body(childRef) }
+    }
   }
 
   /// Checks if the given syntax text is managed by this arena.
