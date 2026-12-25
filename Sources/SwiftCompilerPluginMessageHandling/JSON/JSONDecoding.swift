@@ -1939,72 +1939,98 @@ private extension HostToPluginMessage {
     else {
       return nil
     }
+    // Each kind of message is decoded by its own function, so that only the
+    // code for the kinds a plugin receives is ever run.
     if key.equals(toConstant: "expandAttachedMacro") {
-      guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
-        let macroRole = payload.string("macroRole").flatMap(PluginMessage.MacroRole.init(rawValue:)),
-        let discriminator = payload.string("discriminator"),
-        let attributeSyntax = payload.find(constant: "attributeSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
-        let declSyntax = payload.find(constant: "declSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
-        let parentDeclSyntax = payload.optional("parentDeclSyntax", PluginMessage.Syntax.init(fastJSON:)),
-        let extendedTypeSyntax = payload.optional("extendedTypeSyntax", PluginMessage.Syntax.init(fastJSON:)),
-        let conformanceListSyntax = payload.optional("conformanceListSyntax", PluginMessage.Syntax.init(fastJSON:)),
-        let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
-        let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
-      else {
+      guard let message = Self.expandAttachedMacro(fastJSON: payload) else {
         return nil
       }
-      self = .expandAttachedMacro(
-        macro: macro,
-        macroRole: macroRole,
-        discriminator: discriminator,
-        attributeSyntax: attributeSyntax,
-        declSyntax: declSyntax,
-        parentDeclSyntax: parentDeclSyntax,
-        extendedTypeSyntax: extendedTypeSyntax,
-        conformanceListSyntax: conformanceListSyntax,
-        lexicalContext: lexicalContext,
-        staticBuildConfiguration: staticBuildConfiguration
-      )
+      self = message
       return
     }
     if key.equals(toConstant: "getCapability") {
-      guard
-        let capability = payload.optional(
-          "capability",
-          { value -> PluginMessage.HostCapability? in
-            guard let protocolVersion = value.asObject()?.int("protocolVersion") else {
-              return nil
-            }
-            return PluginMessage.HostCapability(protocolVersion: protocolVersion)
-          }
-        )
-      else {
+      guard let message = Self.getCapability(fastJSON: payload) else {
         return nil
       }
-      self = .getCapability(capability: capability)
+      self = message
       return
     }
     if key.equals(toConstant: "expandFreestandingMacro") {
-      guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
-        let macroRole = payload.optional("macroRole", { $0.asString().flatMap(PluginMessage.MacroRole.init(rawValue:)) }),
-        let discriminator = payload.string("discriminator"),
-        let syntax = payload.find(constant: "syntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
-        let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
-        let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
-      else {
+      guard let message = Self.expandFreestandingMacro(fastJSON: payload) else {
         return nil
       }
-      self = .expandFreestandingMacro(
-        macro: macro,
-        macroRole: macroRole,
-        discriminator: discriminator,
-        syntax: syntax,
-        lexicalContext: lexicalContext,
-        staticBuildConfiguration: staticBuildConfiguration
-      )
+      self = message
       return
     }
     return nil
+  }
+
+  @inline(never)
+  static func expandAttachedMacro(fastJSON payload: JSONMapValue.JSONObject) -> HostToPluginMessage? {
+    guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+      let macroRole = payload.string("macroRole").flatMap(PluginMessage.MacroRole.init(rawValue:)),
+      let discriminator = payload.string("discriminator"),
+      let attributeSyntax = payload.find(constant: "attributeSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+      let declSyntax = payload.find(constant: "declSyntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+      let parentDeclSyntax = payload.optional("parentDeclSyntax", PluginMessage.Syntax.init(fastJSON:)),
+      let extendedTypeSyntax = payload.optional("extendedTypeSyntax", PluginMessage.Syntax.init(fastJSON:)),
+      let conformanceListSyntax = payload.optional("conformanceListSyntax", PluginMessage.Syntax.init(fastJSON:)),
+      let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
+      let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
+    else {
+      return nil
+    }
+    return .expandAttachedMacro(
+      macro: macro,
+      macroRole: macroRole,
+      discriminator: discriminator,
+      attributeSyntax: attributeSyntax,
+      declSyntax: declSyntax,
+      parentDeclSyntax: parentDeclSyntax,
+      extendedTypeSyntax: extendedTypeSyntax,
+      conformanceListSyntax: conformanceListSyntax,
+      lexicalContext: lexicalContext,
+      staticBuildConfiguration: staticBuildConfiguration
+    )
+  }
+
+  @inline(never)
+  static func getCapability(fastJSON payload: JSONMapValue.JSONObject) -> HostToPluginMessage? {
+    guard
+      let capability = payload.optional(
+        "capability",
+        { value -> PluginMessage.HostCapability? in
+          guard let protocolVersion = value.asObject()?.int("protocolVersion") else {
+            return nil
+          }
+          return PluginMessage.HostCapability(protocolVersion: protocolVersion)
+        }
+      )
+    else {
+      return nil
+    }
+    return .getCapability(capability: capability)
+  }
+
+  @inline(never)
+  static func expandFreestandingMacro(fastJSON payload: JSONMapValue.JSONObject) -> HostToPluginMessage? {
+    guard let macro = payload.find(constant: "macro").flatMap(PluginMessage.MacroReference.init(fastJSON:)),
+      let macroRole = payload.optional("macroRole", { $0.asString().flatMap(PluginMessage.MacroRole.init(rawValue:)) }),
+      let discriminator = payload.string("discriminator"),
+      let syntax = payload.find(constant: "syntax").flatMap(PluginMessage.Syntax.init(fastJSON:)),
+      let lexicalContext = payload.optional("lexicalContext", PluginMessage.Syntax.array(fastJSON:)),
+      let staticBuildConfiguration = payload.optional("staticBuildConfiguration", { $0.asString() })
+    else {
+      return nil
+    }
+    return .expandFreestandingMacro(
+      macro: macro,
+      macroRole: macroRole,
+      discriminator: discriminator,
+      syntax: syntax,
+      lexicalContext: lexicalContext,
+      staticBuildConfiguration: staticBuildConfiguration
+    )
   }
 }
 

@@ -787,6 +787,9 @@ private extension JSONWriter {
     write(ascii: "}")
   }
 
+  // Most replies have no diagnostics, so this is kept out of the code that
+  // writes every reply.
+  @inline(never)
   mutating func serialize(diagnostic: PluginMessage.Diagnostic) {
     write(ascii: "{")
     key("fixIts")
