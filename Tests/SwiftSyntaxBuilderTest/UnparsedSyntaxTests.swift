@@ -11,7 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 import Dispatch
-import SwiftBasicFormat
+@_spi(MacroExpansion) import SwiftBasicFormat
 @_spi(RawSyntax) import SwiftParser
 @_spi(RawSyntax) import SwiftSyntax
 @_spi(Testing) import SwiftSyntaxBuilder
@@ -109,6 +109,34 @@ final class UnparsedSyntaxTests: XCTestCase {
       for _ in 0..<3000 {
         let count = Int.random(in: 1...12, using: &generator)
         checkAll((0..<count).map { _ in fragments.randomElement(using: &generator)! }.joined())
+      }
+    }
+  }
+
+  /// The formatted text of a source text is remembered.
+  func testFormatting() {
+    withStringInterpolationParsingErrorsSuppressed {
+      for source in ["func f(){a(1)\n// b\n}", "var a:Int{get{1}}", "init(){}", "let a = ", "a"] {
+        for _ in 0..<2 {
+          for width: Trivia in [.spaces(2), .spaces(4), .tab] {
+            for initial: Trivia in [[], .spaces(3)] {
+              let format = { BasicFormat(indentationWidth: width, initialIndentation: initial) }
+              func check<Node: SyntaxParseable & SyntaxExpressibleByStringInterpolation>(_ type: Node.Type) {
+                let expected = parse(source, as: type).formatted(using: format())
+                let node = "\(raw: source)" as Node
+                XCTAssertEqual(
+                  node.formattedTrimmedDescription(using: format()),
+                  expected.trimmedDescription(matching: \.isWhitespace)
+                )
+                XCTAssertEqual(node.formattedDescription(using: format()), expected.description)
+              }
+              check(DeclSyntax.self)
+              check(ExprSyntax.self)
+              check(CodeBlockItemListSyntax.self)
+              check(AccessorDeclSyntax.self)
+            }
+          }
+        }
       }
     }
   }

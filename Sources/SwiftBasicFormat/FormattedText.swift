@@ -24,6 +24,22 @@ extension SyntaxProtocol {
   /// building a formatted syntax tree that is only used to print it.
   @_spi(MacroExpansion)
   public func formattedTrimmedDescription(using format: BasicFormat) -> String {
+    // What was made from the same source text, or one that only has other names in
+    // it, doesn't need this node to be parsed.
+    let words =
+      type(of: format) == BasicFormat.self && format.viewMode == .sourceAccurate
+      ? Syntax(self).unparsedSourceText.flatMap { SourceWords($0) } : nil
+    let initialIndentation = format.indentationStack[0].indentation
+    if let words,
+      let text = SourceTemplateCache.shared.formattedText(
+        for: words,
+        of: Syntax(self),
+        indentationWidth: format.indentationWidth,
+        initialIndentation: initialIndentation
+      )
+    {
+      return text
+    }
     // Subclasses can customize every decision of the formatter.
     // Trees with errors contain tokens that are not formatted or not present.
     // Formatting a subtree takes the tokens around it into account.
@@ -31,7 +47,17 @@ extension SyntaxProtocol {
     else {
       return self.formatted(using: format).trimmedDescription(matching: \.isWhitespace)
     }
-    return writeFormattedText(using: format, trimmed: true)
+    let text = writeFormattedText(using: format, trimmed: true)
+    if let words {
+      SourceTemplateCache.shared.store(
+        formattedText: text,
+        for: words,
+        of: Syntax(self),
+        indentationWidth: format.indentationWidth,
+        initialIndentation: initialIndentation
+      )
+    }
+    return text
   }
 
   /// Equivalent to `self.formatted(using: format).description`.

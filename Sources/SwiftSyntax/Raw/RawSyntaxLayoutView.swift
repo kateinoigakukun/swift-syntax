@@ -299,6 +299,13 @@ public struct RawSyntaxElements: RandomAccessCollection {
 }
 
 extension RawSyntaxLayoutView {
+  /// The children without the `unexpected` slots, in source order.
+  @inline(__always)
+  var realChildren: UnsafeBufferPointer<RawSyntax?> {
+    let layout = raw.asLayout
+    return UnsafeBufferPointer(start: layout.slotBase, count: Int(layout.childCount))
+  }
+
   /// How this node's slots hold its children.
   @inline(__always)
   var storage: RawSyntaxData.Layout.Storage {

@@ -412,15 +412,19 @@ extension Syntax {
 @_spi(RawSyntax)
 public final class UnparsedSyntax: Sendable {
   let sourceText: [UInt8]
+  /// Identifies the type as which `sourceText` is parsed.
+  let type: ObjectIdentifier
   let parse: @Sendable ([UInt8]) -> Syntax
 
   /// - Parameters:
   ///   - sourceText: The source text.
   ///     It must not end with trivia.
+  ///   - type: The type as which `sourceText` is parsed.
   ///   - parse: Parses `sourceText` and returns the root of the tree. The text of
   ///     this tree has to be exactly `sourceText`.
-  public init(sourceText: [UInt8], parse: @escaping @Sendable ([UInt8]) -> Syntax) {
+  public init(sourceText: [UInt8], type: any SyntaxProtocol.Type, parse: @escaping @Sendable ([UInt8]) -> Syntax) {
     self.sourceText = sourceText
+    self.type = ObjectIdentifier(type)
     self.parse = parse
   }
 
