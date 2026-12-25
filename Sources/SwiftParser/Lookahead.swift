@@ -108,6 +108,9 @@ extension Parser.Lookahead {
     // do nothing
   }
 
+  // Kept out of line: a lookahead function consumes tokens in many places, and
+  // each inlined copy carries the lexer advance and the copy of a lexeme.
+  @inline(never)
   mutating func consumeAnyToken() {
     tokensConsumed += 1
     self.currentToken = self.lexemes.advance()
