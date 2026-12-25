@@ -60,33 +60,38 @@ public struct EditorPlaceholderDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _
     _ unexpectedAfterPlaceholder: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.editorPlaceholderDecl,
+      count: 7,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndPlaceholder?.raw)
+      layout.initializeElement(at: 5, to: placeholder.raw)
+      layout.initializeElement(at: 6, to: unexpectedAfterPlaceholder?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndPlaceholder,
-      placeholder,
-      unexpectedAfterPlaceholder
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.editorPlaceholderDecl,
-        count: 7,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndPlaceholder?.raw)
-        layout.initializeElement(at: 5, to: placeholder.raw)
-        layout.initializeElement(at: 6, to: unexpectedAfterPlaceholder?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndPlaceholder) {
+    }
+    withExtendedLifetime(placeholder) {
+    }
+    withExtendedLifetime(unexpectedAfterPlaceholder) {
     }
   }
 
@@ -261,25 +266,26 @@ public struct EditorPlaceholderExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _
     _ unexpectedAfterPlaceholder: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.editorPlaceholderExpr,
+      count: 3,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforePlaceholder?.raw)
+      layout.initializeElement(at: 1, to: placeholder.raw)
+      layout.initializeElement(at: 2, to: unexpectedAfterPlaceholder?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforePlaceholder,
-      placeholder,
-      unexpectedAfterPlaceholder
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.editorPlaceholderExpr,
-        count: 3,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforePlaceholder?.raw)
-        layout.initializeElement(at: 1, to: placeholder.raw)
-        layout.initializeElement(at: 2, to: unexpectedAfterPlaceholder?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforePlaceholder) {
+    }
+    withExtendedLifetime(placeholder) {
+    }
+    withExtendedLifetime(unexpectedAfterPlaceholder) {
     }
   }
 
@@ -369,37 +375,44 @@ public struct EnumCaseDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDeclS
     _ unexpectedAfterElements: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.enumCaseDecl,
+      count: 9,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndCaseKeyword?.raw)
+      layout.initializeElement(at: 5, to: caseKeyword.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenCaseKeywordAndElements?.raw)
+      layout.initializeElement(at: 7, to: elements.raw)
+      layout.initializeElement(at: 8, to: unexpectedAfterElements?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndCaseKeyword,
-      caseKeyword,
-      unexpectedBetweenCaseKeywordAndElements,
-      elements,
-      unexpectedAfterElements
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.enumCaseDecl,
-        count: 9,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndCaseKeyword?.raw)
-        layout.initializeElement(at: 5, to: caseKeyword.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenCaseKeywordAndElements?.raw)
-        layout.initializeElement(at: 7, to: elements.raw)
-        layout.initializeElement(at: 8, to: unexpectedAfterElements?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndCaseKeyword) {
+    }
+    withExtendedLifetime(caseKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenCaseKeywordAndElements) {
+    }
+    withExtendedLifetime(elements) {
+    }
+    withExtendedLifetime(unexpectedAfterElements) {
     }
   }
 
@@ -639,37 +652,44 @@ public struct EnumCaseElementSyntax: SyntaxProtocol, SyntaxHashable, _LeafSyntax
     _ unexpectedAfterTrailingComma: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.enumCaseElement,
+      count: 9,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeName?.raw)
+      layout.initializeElement(at: 1, to: name.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenNameAndParameterClause?.raw)
+      layout.initializeElement(at: 3, to: parameterClause?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenParameterClauseAndRawValue?.raw)
+      layout.initializeElement(at: 5, to: rawValue?.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenRawValueAndTrailingComma?.raw)
+      layout.initializeElement(at: 7, to: trailingComma?.raw)
+      layout.initializeElement(at: 8, to: unexpectedAfterTrailingComma?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeName,
-      name,
-      unexpectedBetweenNameAndParameterClause,
-      parameterClause,
-      unexpectedBetweenParameterClauseAndRawValue,
-      rawValue,
-      unexpectedBetweenRawValueAndTrailingComma,
-      trailingComma,
-      unexpectedAfterTrailingComma
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.enumCaseElement,
-        count: 9,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeName?.raw)
-        layout.initializeElement(at: 1, to: name.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenNameAndParameterClause?.raw)
-        layout.initializeElement(at: 3, to: parameterClause?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenParameterClauseAndRawValue?.raw)
-        layout.initializeElement(at: 5, to: rawValue?.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenRawValueAndTrailingComma?.raw)
-        layout.initializeElement(at: 7, to: trailingComma?.raw)
-        layout.initializeElement(at: 8, to: unexpectedAfterTrailingComma?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeName) {
+    }
+    withExtendedLifetime(name) {
+    }
+    withExtendedLifetime(unexpectedBetweenNameAndParameterClause) {
+    }
+    withExtendedLifetime(parameterClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenParameterClauseAndRawValue) {
+    }
+    withExtendedLifetime(rawValue) {
+    }
+    withExtendedLifetime(unexpectedBetweenRawValueAndTrailingComma) {
+    }
+    withExtendedLifetime(trailingComma) {
+    }
+    withExtendedLifetime(unexpectedAfterTrailingComma) {
     }
   }
 
@@ -826,33 +846,38 @@ public struct EnumCaseParameterClauseSyntax: SyntaxProtocol, SyntaxHashable, _Le
     _ unexpectedAfterRightParen: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.enumCaseParameterClause,
+      count: 7,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
+      layout.initializeElement(at: 1, to: leftParen.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
+      layout.initializeElement(at: 3, to: parameters.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
+      layout.initializeElement(at: 5, to: rightParen.raw)
+      layout.initializeElement(at: 6, to: unexpectedAfterRightParen?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndParameters,
-      parameters,
-      unexpectedBetweenParametersAndRightParen,
-      rightParen,
-      unexpectedAfterRightParen
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.enumCaseParameterClause,
-        count: 7,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
-        layout.initializeElement(at: 1, to: leftParen.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
-        layout.initializeElement(at: 3, to: parameters.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
-        layout.initializeElement(at: 5, to: rightParen.raw)
-        layout.initializeElement(at: 6, to: unexpectedAfterRightParen?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndParameters) {
+    }
+    withExtendedLifetime(parameters) {
+    }
+    withExtendedLifetime(unexpectedBetweenParametersAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedAfterRightParen) {
     }
   }
 
@@ -1028,49 +1053,62 @@ public struct EnumCaseParameterSyntax: SyntaxProtocol, SyntaxHashable, _LeafSynt
     _ unexpectedAfterTrailingComma: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.enumCaseParameter,
+      count: 15,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeModifiers?.raw)
+      layout.initializeElement(at: 1, to: modifiers.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenModifiersAndFirstName?.raw)
+      layout.initializeElement(at: 3, to: firstName?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenFirstNameAndSecondName?.raw)
+      layout.initializeElement(at: 5, to: secondName?.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenSecondNameAndColon?.raw)
+      layout.initializeElement(at: 7, to: colon?.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenColonAndType?.raw)
+      layout.initializeElement(at: 9, to: type.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenTypeAndDefaultValue?.raw)
+      layout.initializeElement(at: 11, to: defaultValue?.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenDefaultValueAndTrailingComma?.raw)
+      layout.initializeElement(at: 13, to: trailingComma?.raw)
+      layout.initializeElement(at: 14, to: unexpectedAfterTrailingComma?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndFirstName,
-      firstName,
-      unexpectedBetweenFirstNameAndSecondName,
-      secondName,
-      unexpectedBetweenSecondNameAndColon,
-      colon,
-      unexpectedBetweenColonAndType,
-      Syntax(type),
-      unexpectedBetweenTypeAndDefaultValue,
-      defaultValue,
-      unexpectedBetweenDefaultValueAndTrailingComma,
-      trailingComma,
-      unexpectedAfterTrailingComma
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.enumCaseParameter,
-        count: 15,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeModifiers?.raw)
-        layout.initializeElement(at: 1, to: modifiers.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenModifiersAndFirstName?.raw)
-        layout.initializeElement(at: 3, to: firstName?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenFirstNameAndSecondName?.raw)
-        layout.initializeElement(at: 5, to: secondName?.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenSecondNameAndColon?.raw)
-        layout.initializeElement(at: 7, to: colon?.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenColonAndType?.raw)
-        layout.initializeElement(at: 9, to: type.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenTypeAndDefaultValue?.raw)
-        layout.initializeElement(at: 11, to: defaultValue?.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenDefaultValueAndTrailingComma?.raw)
-        layout.initializeElement(at: 13, to: trailingComma?.raw)
-        layout.initializeElement(at: 14, to: unexpectedAfterTrailingComma?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndFirstName) {
+    }
+    withExtendedLifetime(firstName) {
+    }
+    withExtendedLifetime(unexpectedBetweenFirstNameAndSecondName) {
+    }
+    withExtendedLifetime(secondName) {
+    }
+    withExtendedLifetime(unexpectedBetweenSecondNameAndColon) {
+    }
+    withExtendedLifetime(colon) {
+    }
+    withExtendedLifetime(unexpectedBetweenColonAndType) {
+    }
+    withExtendedLifetime(type) {
+    }
+    withExtendedLifetime(unexpectedBetweenTypeAndDefaultValue) {
+    }
+    withExtendedLifetime(defaultValue) {
+    }
+    withExtendedLifetime(unexpectedBetweenDefaultValueAndTrailingComma) {
+    }
+    withExtendedLifetime(trailingComma) {
+    }
+    withExtendedLifetime(unexpectedAfterTrailingComma) {
     }
   }
 
@@ -1342,53 +1380,68 @@ public struct EnumDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDeclSynta
     _ unexpectedAfterMemberBlock: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.enumDecl,
+      count: 17,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndEnumKeyword?.raw)
+      layout.initializeElement(at: 5, to: enumKeyword.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenEnumKeywordAndName?.raw)
+      layout.initializeElement(at: 7, to: name.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenNameAndGenericParameterClause?.raw)
+      layout.initializeElement(at: 9, to: genericParameterClause?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenGenericParameterClauseAndInheritanceClause?.raw)
+      layout.initializeElement(at: 11, to: inheritanceClause?.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw)
+      layout.initializeElement(at: 13, to: genericWhereClause?.raw)
+      layout.initializeElement(at: 14, to: unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw)
+      layout.initializeElement(at: 15, to: memberBlock.raw)
+      layout.initializeElement(at: 16, to: unexpectedAfterMemberBlock?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndEnumKeyword,
-      enumKeyword,
-      unexpectedBetweenEnumKeywordAndName,
-      name,
-      unexpectedBetweenNameAndGenericParameterClause,
-      genericParameterClause,
-      unexpectedBetweenGenericParameterClauseAndInheritanceClause,
-      inheritanceClause,
-      unexpectedBetweenInheritanceClauseAndGenericWhereClause,
-      genericWhereClause,
-      unexpectedBetweenGenericWhereClauseAndMemberBlock,
-      memberBlock,
-      unexpectedAfterMemberBlock
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.enumDecl,
-        count: 17,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndEnumKeyword?.raw)
-        layout.initializeElement(at: 5, to: enumKeyword.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenEnumKeywordAndName?.raw)
-        layout.initializeElement(at: 7, to: name.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenNameAndGenericParameterClause?.raw)
-        layout.initializeElement(at: 9, to: genericParameterClause?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenGenericParameterClauseAndInheritanceClause?.raw)
-        layout.initializeElement(at: 11, to: inheritanceClause?.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw)
-        layout.initializeElement(at: 13, to: genericWhereClause?.raw)
-        layout.initializeElement(at: 14, to: unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw)
-        layout.initializeElement(at: 15, to: memberBlock.raw)
-        layout.initializeElement(at: 16, to: unexpectedAfterMemberBlock?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndEnumKeyword) {
+    }
+    withExtendedLifetime(enumKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenEnumKeywordAndName) {
+    }
+    withExtendedLifetime(name) {
+    }
+    withExtendedLifetime(unexpectedBetweenNameAndGenericParameterClause) {
+    }
+    withExtendedLifetime(genericParameterClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenGenericParameterClauseAndInheritanceClause) {
+    }
+    withExtendedLifetime(inheritanceClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenInheritanceClauseAndGenericWhereClause) {
+    }
+    withExtendedLifetime(genericWhereClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenGenericWhereClauseAndMemberBlock) {
+    }
+    withExtendedLifetime(memberBlock) {
+    }
+    withExtendedLifetime(unexpectedAfterMemberBlock) {
     }
   }
 
@@ -1684,25 +1737,26 @@ public struct ExpressionPatternSyntax: PatternSyntaxProtocol, SyntaxHashable, _L
     _ unexpectedAfterExpression: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.expressionPattern,
+      count: 3,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
+      layout.initializeElement(at: 1, to: expression.raw)
+      layout.initializeElement(at: 2, to: unexpectedAfterExpression?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeExpression,
-      Syntax(expression),
-      unexpectedAfterExpression
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.expressionPattern,
-        count: 3,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
-        layout.initializeElement(at: 1, to: expression.raw)
-        layout.initializeElement(at: 2, to: unexpectedAfterExpression?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeExpression) {
+    }
+    withExtendedLifetime(expression) {
+    }
+    withExtendedLifetime(unexpectedAfterExpression) {
     }
   }
 
@@ -1790,41 +1844,50 @@ public struct ExpressionSegmentSyntax: SyntaxProtocol, SyntaxHashable, _LeafSynt
     _ unexpectedAfterRightParen: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.expressionSegment,
+      count: 11,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeBackslash?.raw)
+      layout.initializeElement(at: 1, to: backslash.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenBackslashAndPounds?.raw)
+      layout.initializeElement(at: 3, to: pounds?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenPoundsAndLeftParen?.raw)
+      layout.initializeElement(at: 5, to: leftParen.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenLeftParenAndExpressions?.raw)
+      layout.initializeElement(at: 7, to: expressions.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenExpressionsAndRightParen?.raw)
+      layout.initializeElement(at: 9, to: rightParen.raw)
+      layout.initializeElement(at: 10, to: unexpectedAfterRightParen?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeBackslash,
-      backslash,
-      unexpectedBetweenBackslashAndPounds,
-      pounds,
-      unexpectedBetweenPoundsAndLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndExpressions,
-      expressions,
-      unexpectedBetweenExpressionsAndRightParen,
-      rightParen,
-      unexpectedAfterRightParen
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.expressionSegment,
-        count: 11,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeBackslash?.raw)
-        layout.initializeElement(at: 1, to: backslash.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenBackslashAndPounds?.raw)
-        layout.initializeElement(at: 3, to: pounds?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenPoundsAndLeftParen?.raw)
-        layout.initializeElement(at: 5, to: leftParen.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenLeftParenAndExpressions?.raw)
-        layout.initializeElement(at: 7, to: expressions.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenExpressionsAndRightParen?.raw)
-        layout.initializeElement(at: 9, to: rightParen.raw)
-        layout.initializeElement(at: 10, to: unexpectedAfterRightParen?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeBackslash) {
+    }
+    withExtendedLifetime(backslash) {
+    }
+    withExtendedLifetime(unexpectedBetweenBackslashAndPounds) {
+    }
+    withExtendedLifetime(pounds) {
+    }
+    withExtendedLifetime(unexpectedBetweenPoundsAndLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndExpressions) {
+    }
+    withExtendedLifetime(expressions) {
+    }
+    withExtendedLifetime(unexpectedBetweenExpressionsAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedAfterRightParen) {
     }
   }
 
@@ -2015,25 +2078,26 @@ public struct ExpressionStmtSyntax: StmtSyntaxProtocol, SyntaxHashable, _LeafStm
     _ unexpectedAfterExpression: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.expressionStmt,
+      count: 3,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
+      layout.initializeElement(at: 1, to: expression.raw)
+      layout.initializeElement(at: 2, to: unexpectedAfterExpression?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeExpression,
-      Syntax(expression),
-      unexpectedAfterExpression
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.expressionStmt,
-        count: 3,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
-        layout.initializeElement(at: 1, to: expression.raw)
-        layout.initializeElement(at: 2, to: unexpectedAfterExpression?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeExpression) {
+    }
+    withExtendedLifetime(expression) {
+    }
+    withExtendedLifetime(unexpectedAfterExpression) {
     }
   }
 
@@ -2138,49 +2202,62 @@ public struct ExtensionDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDecl
     _ unexpectedAfterMemberBlock: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.extensionDecl,
+      count: 15,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndExtensionKeyword?.raw)
+      layout.initializeElement(at: 5, to: extensionKeyword.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenExtensionKeywordAndExtendedType?.raw)
+      layout.initializeElement(at: 7, to: extendedType.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenExtendedTypeAndInheritanceClause?.raw)
+      layout.initializeElement(at: 9, to: inheritanceClause?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw)
+      layout.initializeElement(at: 11, to: genericWhereClause?.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw)
+      layout.initializeElement(at: 13, to: memberBlock.raw)
+      layout.initializeElement(at: 14, to: unexpectedAfterMemberBlock?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndExtensionKeyword,
-      extensionKeyword,
-      unexpectedBetweenExtensionKeywordAndExtendedType,
-      Syntax(extendedType),
-      unexpectedBetweenExtendedTypeAndInheritanceClause,
-      inheritanceClause,
-      unexpectedBetweenInheritanceClauseAndGenericWhereClause,
-      genericWhereClause,
-      unexpectedBetweenGenericWhereClauseAndMemberBlock,
-      memberBlock,
-      unexpectedAfterMemberBlock
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.extensionDecl,
-        count: 15,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndExtensionKeyword?.raw)
-        layout.initializeElement(at: 5, to: extensionKeyword.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenExtensionKeywordAndExtendedType?.raw)
-        layout.initializeElement(at: 7, to: extendedType.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenExtendedTypeAndInheritanceClause?.raw)
-        layout.initializeElement(at: 9, to: inheritanceClause?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenInheritanceClauseAndGenericWhereClause?.raw)
-        layout.initializeElement(at: 11, to: genericWhereClause?.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenGenericWhereClauseAndMemberBlock?.raw)
-        layout.initializeElement(at: 13, to: memberBlock.raw)
-        layout.initializeElement(at: 14, to: unexpectedAfterMemberBlock?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndExtensionKeyword) {
+    }
+    withExtendedLifetime(extensionKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenExtensionKeywordAndExtendedType) {
+    }
+    withExtendedLifetime(extendedType) {
+    }
+    withExtendedLifetime(unexpectedBetweenExtendedTypeAndInheritanceClause) {
+    }
+    withExtendedLifetime(inheritanceClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenInheritanceClauseAndGenericWhereClause) {
+    }
+    withExtendedLifetime(genericWhereClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenGenericWhereClauseAndMemberBlock) {
+    }
+    withExtendedLifetime(memberBlock) {
+    }
+    withExtendedLifetime(unexpectedAfterMemberBlock) {
     }
   }
 
@@ -2445,25 +2522,26 @@ public struct FallThroughStmtSyntax: StmtSyntaxProtocol, SyntaxHashable, _LeafSt
     _ unexpectedAfterFallthroughKeyword: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.fallThroughStmt,
+      count: 3,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeFallthroughKeyword?.raw)
+      layout.initializeElement(at: 1, to: fallthroughKeyword.raw)
+      layout.initializeElement(at: 2, to: unexpectedAfterFallthroughKeyword?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeFallthroughKeyword,
-      fallthroughKeyword,
-      unexpectedAfterFallthroughKeyword
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.fallThroughStmt,
-        count: 3,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeFallthroughKeyword?.raw)
-        layout.initializeElement(at: 1, to: fallthroughKeyword.raw)
-        layout.initializeElement(at: 2, to: unexpectedAfterFallthroughKeyword?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeFallthroughKeyword) {
+    }
+    withExtendedLifetime(fallthroughKeyword) {
+    }
+    withExtendedLifetime(unexpectedAfterFallthroughKeyword) {
     }
   }
 
@@ -2634,29 +2712,32 @@ public struct FileDefaultDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDe
     _ unexpectedAfterSpecifier: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.fileDefaultDecl,
+      count: 5,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeDefaultKeyword?.raw)
+      layout.initializeElement(at: 1, to: defaultKeyword.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenDefaultKeywordAndSpecifier?.raw)
+      layout.initializeElement(at: 3, to: specifier.raw)
+      layout.initializeElement(at: 4, to: unexpectedAfterSpecifier?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeDefaultKeyword,
-      defaultKeyword,
-      unexpectedBetweenDefaultKeywordAndSpecifier,
-      specifier,
-      unexpectedAfterSpecifier
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.fileDefaultDecl,
-        count: 5,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeDefaultKeyword?.raw)
-        layout.initializeElement(at: 1, to: defaultKeyword.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenDefaultKeywordAndSpecifier?.raw)
-        layout.initializeElement(at: 3, to: specifier.raw)
-        layout.initializeElement(at: 4, to: unexpectedAfterSpecifier?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeDefaultKeyword) {
+    }
+    withExtendedLifetime(defaultKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenDefaultKeywordAndSpecifier) {
+    }
+    withExtendedLifetime(specifier) {
+    }
+    withExtendedLifetime(unexpectedAfterSpecifier) {
     }
   }
 
@@ -2754,25 +2835,26 @@ public struct FloatLiteralExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _LeafE
     _ unexpectedAfterLiteral: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.floatLiteralExpr,
+      count: 3,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeLiteral?.raw)
+      layout.initializeElement(at: 1, to: literal.raw)
+      layout.initializeElement(at: 2, to: unexpectedAfterLiteral?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeLiteral,
-      literal,
-      unexpectedAfterLiteral
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.floatLiteralExpr,
-        count: 3,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeLiteral?.raw)
-        layout.initializeElement(at: 1, to: literal.raw)
-        layout.initializeElement(at: 2, to: unexpectedAfterLiteral?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeLiteral) {
+    }
+    withExtendedLifetime(literal) {
+    }
+    withExtendedLifetime(unexpectedAfterLiteral) {
     }
   }
 
@@ -2873,65 +2955,86 @@ public struct ForStmtSyntax: StmtSyntaxProtocol, SyntaxHashable, _LeafStmtSyntax
     _ unexpectedAfterBody: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.forStmt,
+      count: 23,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeForKeyword?.raw)
+      layout.initializeElement(at: 1, to: forKeyword.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenForKeywordAndTryKeyword?.raw)
+      layout.initializeElement(at: 3, to: tryKeyword?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenTryKeywordAndAwaitKeyword?.raw)
+      layout.initializeElement(at: 5, to: awaitKeyword?.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenAwaitKeywordAndUnsafeKeyword?.raw)
+      layout.initializeElement(at: 7, to: unsafeKeyword?.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenUnsafeKeywordAndCaseKeyword?.raw)
+      layout.initializeElement(at: 9, to: caseKeyword?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenCaseKeywordAndPattern?.raw)
+      layout.initializeElement(at: 11, to: pattern.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenPatternAndTypeAnnotation?.raw)
+      layout.initializeElement(at: 13, to: typeAnnotation?.raw)
+      layout.initializeElement(at: 14, to: unexpectedBetweenTypeAnnotationAndInKeyword?.raw)
+      layout.initializeElement(at: 15, to: inKeyword.raw)
+      layout.initializeElement(at: 16, to: unexpectedBetweenInKeywordAndSequence?.raw)
+      layout.initializeElement(at: 17, to: sequence.raw)
+      layout.initializeElement(at: 18, to: unexpectedBetweenSequenceAndWhereClause?.raw)
+      layout.initializeElement(at: 19, to: whereClause?.raw)
+      layout.initializeElement(at: 20, to: unexpectedBetweenWhereClauseAndBody?.raw)
+      layout.initializeElement(at: 21, to: body.raw)
+      layout.initializeElement(at: 22, to: unexpectedAfterBody?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeForKeyword,
-      forKeyword,
-      unexpectedBetweenForKeywordAndTryKeyword,
-      tryKeyword,
-      unexpectedBetweenTryKeywordAndAwaitKeyword,
-      awaitKeyword,
-      unexpectedBetweenAwaitKeywordAndUnsafeKeyword,
-      unsafeKeyword,
-      unexpectedBetweenUnsafeKeywordAndCaseKeyword,
-      caseKeyword,
-      unexpectedBetweenCaseKeywordAndPattern,
-      Syntax(pattern),
-      unexpectedBetweenPatternAndTypeAnnotation,
-      typeAnnotation,
-      unexpectedBetweenTypeAnnotationAndInKeyword,
-      inKeyword,
-      unexpectedBetweenInKeywordAndSequence,
-      Syntax(sequence),
-      unexpectedBetweenSequenceAndWhereClause,
-      whereClause,
-      unexpectedBetweenWhereClauseAndBody,
-      body,
-      unexpectedAfterBody
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.forStmt,
-        count: 23,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeForKeyword?.raw)
-        layout.initializeElement(at: 1, to: forKeyword.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenForKeywordAndTryKeyword?.raw)
-        layout.initializeElement(at: 3, to: tryKeyword?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenTryKeywordAndAwaitKeyword?.raw)
-        layout.initializeElement(at: 5, to: awaitKeyword?.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenAwaitKeywordAndUnsafeKeyword?.raw)
-        layout.initializeElement(at: 7, to: unsafeKeyword?.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenUnsafeKeywordAndCaseKeyword?.raw)
-        layout.initializeElement(at: 9, to: caseKeyword?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenCaseKeywordAndPattern?.raw)
-        layout.initializeElement(at: 11, to: pattern.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenPatternAndTypeAnnotation?.raw)
-        layout.initializeElement(at: 13, to: typeAnnotation?.raw)
-        layout.initializeElement(at: 14, to: unexpectedBetweenTypeAnnotationAndInKeyword?.raw)
-        layout.initializeElement(at: 15, to: inKeyword.raw)
-        layout.initializeElement(at: 16, to: unexpectedBetweenInKeywordAndSequence?.raw)
-        layout.initializeElement(at: 17, to: sequence.raw)
-        layout.initializeElement(at: 18, to: unexpectedBetweenSequenceAndWhereClause?.raw)
-        layout.initializeElement(at: 19, to: whereClause?.raw)
-        layout.initializeElement(at: 20, to: unexpectedBetweenWhereClauseAndBody?.raw)
-        layout.initializeElement(at: 21, to: body.raw)
-        layout.initializeElement(at: 22, to: unexpectedAfterBody?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeForKeyword) {
+    }
+    withExtendedLifetime(forKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenForKeywordAndTryKeyword) {
+    }
+    withExtendedLifetime(tryKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenTryKeywordAndAwaitKeyword) {
+    }
+    withExtendedLifetime(awaitKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenAwaitKeywordAndUnsafeKeyword) {
+    }
+    withExtendedLifetime(unsafeKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenUnsafeKeywordAndCaseKeyword) {
+    }
+    withExtendedLifetime(caseKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenCaseKeywordAndPattern) {
+    }
+    withExtendedLifetime(pattern) {
+    }
+    withExtendedLifetime(unexpectedBetweenPatternAndTypeAnnotation) {
+    }
+    withExtendedLifetime(typeAnnotation) {
+    }
+    withExtendedLifetime(unexpectedBetweenTypeAnnotationAndInKeyword) {
+    }
+    withExtendedLifetime(inKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenInKeywordAndSequence) {
+    }
+    withExtendedLifetime(sequence) {
+    }
+    withExtendedLifetime(unexpectedBetweenSequenceAndWhereClause) {
+    }
+    withExtendedLifetime(whereClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenWhereClauseAndBody) {
+    }
+    withExtendedLifetime(body) {
+    }
+    withExtendedLifetime(unexpectedAfterBody) {
     }
   }
 
@@ -3224,29 +3327,32 @@ public struct ForceUnwrapExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _LeafEx
     _ unexpectedAfterExclamationMark: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.forceUnwrapExpr,
+      count: 5,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
+      layout.initializeElement(at: 1, to: expression.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenExpressionAndExclamationMark?.raw)
+      layout.initializeElement(at: 3, to: exclamationMark.raw)
+      layout.initializeElement(at: 4, to: unexpectedAfterExclamationMark?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeExpression,
-      Syntax(expression),
-      unexpectedBetweenExpressionAndExclamationMark,
-      exclamationMark,
-      unexpectedAfterExclamationMark
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.forceUnwrapExpr,
-        count: 5,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeExpression?.raw)
-        layout.initializeElement(at: 1, to: expression.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenExpressionAndExclamationMark?.raw)
-        layout.initializeElement(at: 3, to: exclamationMark.raw)
-        layout.initializeElement(at: 4, to: unexpectedAfterExclamationMark?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeExpression) {
+    }
+    withExtendedLifetime(expression) {
+    }
+    withExtendedLifetime(unexpectedBetweenExpressionAndExclamationMark) {
+    }
+    withExtendedLifetime(exclamationMark) {
+    }
+    withExtendedLifetime(unexpectedAfterExclamationMark) {
     }
   }
 
@@ -3356,45 +3462,56 @@ public struct FunctionCallExprSyntax: ExprSyntaxProtocol, SyntaxHashable, _LeafE
     _ unexpectedAfterAdditionalTrailingClosures: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionCallExpr,
+      count: 13,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeCalledExpression?.raw)
+      layout.initializeElement(at: 1, to: calledExpression.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenCalledExpressionAndLeftParen?.raw)
+      layout.initializeElement(at: 3, to: leftParen?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenLeftParenAndArguments?.raw)
+      layout.initializeElement(at: 5, to: arguments.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenArgumentsAndRightParen?.raw)
+      layout.initializeElement(at: 7, to: rightParen?.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenRightParenAndTrailingClosure?.raw)
+      layout.initializeElement(at: 9, to: trailingClosure?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenTrailingClosureAndAdditionalTrailingClosures?.raw)
+      layout.initializeElement(at: 11, to: additionalTrailingClosures.raw)
+      layout.initializeElement(at: 12, to: unexpectedAfterAdditionalTrailingClosures?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeCalledExpression,
-      Syntax(calledExpression),
-      unexpectedBetweenCalledExpressionAndLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndArguments,
-      arguments,
-      unexpectedBetweenArgumentsAndRightParen,
-      rightParen,
-      unexpectedBetweenRightParenAndTrailingClosure,
-      trailingClosure,
-      unexpectedBetweenTrailingClosureAndAdditionalTrailingClosures,
-      additionalTrailingClosures,
-      unexpectedAfterAdditionalTrailingClosures
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionCallExpr,
-        count: 13,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeCalledExpression?.raw)
-        layout.initializeElement(at: 1, to: calledExpression.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenCalledExpressionAndLeftParen?.raw)
-        layout.initializeElement(at: 3, to: leftParen?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenLeftParenAndArguments?.raw)
-        layout.initializeElement(at: 5, to: arguments.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenArgumentsAndRightParen?.raw)
-        layout.initializeElement(at: 7, to: rightParen?.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenRightParenAndTrailingClosure?.raw)
-        layout.initializeElement(at: 9, to: trailingClosure?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenTrailingClosureAndAdditionalTrailingClosures?.raw)
-        layout.initializeElement(at: 11, to: additionalTrailingClosures.raw)
-        layout.initializeElement(at: 12, to: unexpectedAfterAdditionalTrailingClosures?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeCalledExpression) {
+    }
+    withExtendedLifetime(calledExpression) {
+    }
+    withExtendedLifetime(unexpectedBetweenCalledExpressionAndLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndArguments) {
+    }
+    withExtendedLifetime(arguments) {
+    }
+    withExtendedLifetime(unexpectedBetweenArgumentsAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenRightParenAndTrailingClosure) {
+    }
+    withExtendedLifetime(trailingClosure) {
+    }
+    withExtendedLifetime(unexpectedBetweenTrailingClosureAndAdditionalTrailingClosures) {
+    }
+    withExtendedLifetime(additionalTrailingClosures) {
+    }
+    withExtendedLifetime(unexpectedAfterAdditionalTrailingClosures) {
     }
   }
 
@@ -3679,53 +3796,68 @@ public struct FunctionDeclSyntax: DeclSyntaxProtocol, SyntaxHashable, _LeafDeclS
     _ unexpectedAfterBody: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionDecl,
+      count: 17,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndFuncKeyword?.raw)
+      layout.initializeElement(at: 5, to: funcKeyword.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenFuncKeywordAndName?.raw)
+      layout.initializeElement(at: 7, to: name.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenNameAndGenericParameterClause?.raw)
+      layout.initializeElement(at: 9, to: genericParameterClause?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenGenericParameterClauseAndSignature?.raw)
+      layout.initializeElement(at: 11, to: signature.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenSignatureAndGenericWhereClause?.raw)
+      layout.initializeElement(at: 13, to: genericWhereClause?.raw)
+      layout.initializeElement(at: 14, to: unexpectedBetweenGenericWhereClauseAndBody?.raw)
+      layout.initializeElement(at: 15, to: body?.raw)
+      layout.initializeElement(at: 16, to: unexpectedAfterBody?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndFuncKeyword,
-      funcKeyword,
-      unexpectedBetweenFuncKeywordAndName,
-      name,
-      unexpectedBetweenNameAndGenericParameterClause,
-      genericParameterClause,
-      unexpectedBetweenGenericParameterClauseAndSignature,
-      signature,
-      unexpectedBetweenSignatureAndGenericWhereClause,
-      genericWhereClause,
-      unexpectedBetweenGenericWhereClauseAndBody,
-      body,
-      unexpectedAfterBody
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionDecl,
-        count: 17,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndFuncKeyword?.raw)
-        layout.initializeElement(at: 5, to: funcKeyword.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenFuncKeywordAndName?.raw)
-        layout.initializeElement(at: 7, to: name.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenNameAndGenericParameterClause?.raw)
-        layout.initializeElement(at: 9, to: genericParameterClause?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenGenericParameterClauseAndSignature?.raw)
-        layout.initializeElement(at: 11, to: signature.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenSignatureAndGenericWhereClause?.raw)
-        layout.initializeElement(at: 13, to: genericWhereClause?.raw)
-        layout.initializeElement(at: 14, to: unexpectedBetweenGenericWhereClauseAndBody?.raw)
-        layout.initializeElement(at: 15, to: body?.raw)
-        layout.initializeElement(at: 16, to: unexpectedAfterBody?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndFuncKeyword) {
+    }
+    withExtendedLifetime(funcKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenFuncKeywordAndName) {
+    }
+    withExtendedLifetime(name) {
+    }
+    withExtendedLifetime(unexpectedBetweenNameAndGenericParameterClause) {
+    }
+    withExtendedLifetime(genericParameterClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenGenericParameterClauseAndSignature) {
+    }
+    withExtendedLifetime(signature) {
+    }
+    withExtendedLifetime(unexpectedBetweenSignatureAndGenericWhereClause) {
+    }
+    withExtendedLifetime(genericWhereClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenGenericWhereClauseAndBody) {
+    }
+    withExtendedLifetime(body) {
+    }
+    withExtendedLifetime(unexpectedAfterBody) {
     }
   }
 
@@ -4020,29 +4152,32 @@ public struct FunctionEffectSpecifiersSyntax: SyntaxProtocol, SyntaxHashable, _L
     _ unexpectedAfterThrowsClause: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionEffectSpecifiers,
+      count: 5,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAsyncSpecifier?.raw)
+      layout.initializeElement(at: 1, to: asyncSpecifier?.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAsyncSpecifierAndThrowsClause?.raw)
+      layout.initializeElement(at: 3, to: throwsClause?.raw)
+      layout.initializeElement(at: 4, to: unexpectedAfterThrowsClause?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAsyncSpecifier,
-      asyncSpecifier,
-      unexpectedBetweenAsyncSpecifierAndThrowsClause,
-      throwsClause,
-      unexpectedAfterThrowsClause
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionEffectSpecifiers,
-        count: 5,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAsyncSpecifier?.raw)
-        layout.initializeElement(at: 1, to: asyncSpecifier?.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAsyncSpecifierAndThrowsClause?.raw)
-        layout.initializeElement(at: 3, to: throwsClause?.raw)
-        layout.initializeElement(at: 4, to: unexpectedAfterThrowsClause?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAsyncSpecifier) {
+    }
+    withExtendedLifetime(asyncSpecifier) {
+    }
+    withExtendedLifetime(unexpectedBetweenAsyncSpecifierAndThrowsClause) {
+    }
+    withExtendedLifetime(throwsClause) {
+    }
+    withExtendedLifetime(unexpectedAfterThrowsClause) {
     }
   }
 
@@ -4153,33 +4288,38 @@ public struct FunctionParameterClauseSyntax: SyntaxProtocol, SyntaxHashable, _Le
     _ unexpectedAfterRightParen: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionParameterClause,
+      count: 7,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
+      layout.initializeElement(at: 1, to: leftParen.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
+      layout.initializeElement(at: 3, to: parameters.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
+      layout.initializeElement(at: 5, to: rightParen.raw)
+      layout.initializeElement(at: 6, to: unexpectedAfterRightParen?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndParameters,
-      parameters,
-      unexpectedBetweenParametersAndRightParen,
-      rightParen,
-      unexpectedAfterRightParen
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionParameterClause,
-        count: 7,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
-        layout.initializeElement(at: 1, to: leftParen.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
-        layout.initializeElement(at: 3, to: parameters.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
-        layout.initializeElement(at: 5, to: rightParen.raw)
-        layout.initializeElement(at: 6, to: unexpectedAfterRightParen?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndParameters) {
+    }
+    withExtendedLifetime(parameters) {
+    }
+    withExtendedLifetime(unexpectedBetweenParametersAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedAfterRightParen) {
     }
   }
 
@@ -4363,57 +4503,74 @@ public struct FunctionParameterSyntax: SyntaxProtocol, SyntaxHashable, _LeafSynt
     _ unexpectedAfterTrailingComma: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionParameter,
+      count: 19,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
+      layout.initializeElement(at: 1, to: attributes.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
+      layout.initializeElement(at: 3, to: modifiers.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndFirstName?.raw)
+      layout.initializeElement(at: 5, to: firstName.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenFirstNameAndSecondName?.raw)
+      layout.initializeElement(at: 7, to: secondName?.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenSecondNameAndColon?.raw)
+      layout.initializeElement(at: 9, to: colon.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenColonAndType?.raw)
+      layout.initializeElement(at: 11, to: type.raw)
+      layout.initializeElement(at: 12, to: unexpectedBetweenTypeAndEllipsis?.raw)
+      layout.initializeElement(at: 13, to: ellipsis?.raw)
+      layout.initializeElement(at: 14, to: unexpectedBetweenEllipsisAndDefaultValue?.raw)
+      layout.initializeElement(at: 15, to: defaultValue?.raw)
+      layout.initializeElement(at: 16, to: unexpectedBetweenDefaultValueAndTrailingComma?.raw)
+      layout.initializeElement(at: 17, to: trailingComma?.raw)
+      layout.initializeElement(at: 18, to: unexpectedAfterTrailingComma?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeAttributes,
-      attributes,
-      unexpectedBetweenAttributesAndModifiers,
-      modifiers,
-      unexpectedBetweenModifiersAndFirstName,
-      firstName,
-      unexpectedBetweenFirstNameAndSecondName,
-      secondName,
-      unexpectedBetweenSecondNameAndColon,
-      colon,
-      unexpectedBetweenColonAndType,
-      Syntax(type),
-      unexpectedBetweenTypeAndEllipsis,
-      ellipsis,
-      unexpectedBetweenEllipsisAndDefaultValue,
-      defaultValue,
-      unexpectedBetweenDefaultValueAndTrailingComma,
-      trailingComma,
-      unexpectedAfterTrailingComma
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionParameter,
-        count: 19,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeAttributes?.raw)
-        layout.initializeElement(at: 1, to: attributes.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenAttributesAndModifiers?.raw)
-        layout.initializeElement(at: 3, to: modifiers.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenModifiersAndFirstName?.raw)
-        layout.initializeElement(at: 5, to: firstName.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenFirstNameAndSecondName?.raw)
-        layout.initializeElement(at: 7, to: secondName?.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenSecondNameAndColon?.raw)
-        layout.initializeElement(at: 9, to: colon.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenColonAndType?.raw)
-        layout.initializeElement(at: 11, to: type.raw)
-        layout.initializeElement(at: 12, to: unexpectedBetweenTypeAndEllipsis?.raw)
-        layout.initializeElement(at: 13, to: ellipsis?.raw)
-        layout.initializeElement(at: 14, to: unexpectedBetweenEllipsisAndDefaultValue?.raw)
-        layout.initializeElement(at: 15, to: defaultValue?.raw)
-        layout.initializeElement(at: 16, to: unexpectedBetweenDefaultValueAndTrailingComma?.raw)
-        layout.initializeElement(at: 17, to: trailingComma?.raw)
-        layout.initializeElement(at: 18, to: unexpectedAfterTrailingComma?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeAttributes) {
+    }
+    withExtendedLifetime(attributes) {
+    }
+    withExtendedLifetime(unexpectedBetweenAttributesAndModifiers) {
+    }
+    withExtendedLifetime(modifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenModifiersAndFirstName) {
+    }
+    withExtendedLifetime(firstName) {
+    }
+    withExtendedLifetime(unexpectedBetweenFirstNameAndSecondName) {
+    }
+    withExtendedLifetime(secondName) {
+    }
+    withExtendedLifetime(unexpectedBetweenSecondNameAndColon) {
+    }
+    withExtendedLifetime(colon) {
+    }
+    withExtendedLifetime(unexpectedBetweenColonAndType) {
+    }
+    withExtendedLifetime(type) {
+    }
+    withExtendedLifetime(unexpectedBetweenTypeAndEllipsis) {
+    }
+    withExtendedLifetime(ellipsis) {
+    }
+    withExtendedLifetime(unexpectedBetweenEllipsisAndDefaultValue) {
+    }
+    withExtendedLifetime(defaultValue) {
+    }
+    withExtendedLifetime(unexpectedBetweenDefaultValueAndTrailingComma) {
+    }
+    withExtendedLifetime(trailingComma) {
+    }
+    withExtendedLifetime(unexpectedAfterTrailingComma) {
     }
   }
 
@@ -4752,37 +4909,44 @@ public struct FunctionSignatureSyntax: SyntaxProtocol, SyntaxHashable, _LeafSynt
     _ unexpectedAfterReturnClause: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionSignature,
+      count: 9,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeParameterClause?.raw)
+      layout.initializeElement(at: 1, to: parameterClause.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenParameterClauseAndEffectSpecifiers?.raw)
+      layout.initializeElement(at: 3, to: effectSpecifiers?.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenEffectSpecifiersAndYieldClause?.raw)
+      layout.initializeElement(at: 5, to: yieldClause?.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenYieldClauseAndReturnClause?.raw)
+      layout.initializeElement(at: 7, to: returnClause?.raw)
+      layout.initializeElement(at: 8, to: unexpectedAfterReturnClause?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeParameterClause,
-      parameterClause,
-      unexpectedBetweenParameterClauseAndEffectSpecifiers,
-      effectSpecifiers,
-      unexpectedBetweenEffectSpecifiersAndYieldClause,
-      yieldClause,
-      unexpectedBetweenYieldClauseAndReturnClause,
-      returnClause,
-      unexpectedAfterReturnClause
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionSignature,
-        count: 9,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeParameterClause?.raw)
-        layout.initializeElement(at: 1, to: parameterClause.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenParameterClauseAndEffectSpecifiers?.raw)
-        layout.initializeElement(at: 3, to: effectSpecifiers?.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenEffectSpecifiersAndYieldClause?.raw)
-        layout.initializeElement(at: 5, to: yieldClause?.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenYieldClauseAndReturnClause?.raw)
-        layout.initializeElement(at: 7, to: returnClause?.raw)
-        layout.initializeElement(at: 8, to: unexpectedAfterReturnClause?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeParameterClause) {
+    }
+    withExtendedLifetime(parameterClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenParameterClauseAndEffectSpecifiers) {
+    }
+    withExtendedLifetime(effectSpecifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenEffectSpecifiersAndYieldClause) {
+    }
+    withExtendedLifetime(yieldClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenYieldClauseAndReturnClause) {
+    }
+    withExtendedLifetime(returnClause) {
+    }
+    withExtendedLifetime(unexpectedAfterReturnClause) {
     }
   }
 
@@ -4935,45 +5099,56 @@ public struct FunctionTypeSyntax: TypeSyntaxProtocol, SyntaxHashable, _LeafTypeS
     _ unexpectedAfterReturnClause: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionType,
+      count: 13,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
+      layout.initializeElement(at: 1, to: leftParen.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
+      layout.initializeElement(at: 3, to: parameters.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
+      layout.initializeElement(at: 5, to: rightParen.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenRightParenAndEffectSpecifiers?.raw)
+      layout.initializeElement(at: 7, to: effectSpecifiers?.raw)
+      layout.initializeElement(at: 8, to: unexpectedBetweenEffectSpecifiersAndYieldClause?.raw)
+      layout.initializeElement(at: 9, to: yieldClause?.raw)
+      layout.initializeElement(at: 10, to: unexpectedBetweenYieldClauseAndReturnClause?.raw)
+      layout.initializeElement(at: 11, to: returnClause.raw)
+      layout.initializeElement(at: 12, to: unexpectedAfterReturnClause?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndParameters,
-      parameters,
-      unexpectedBetweenParametersAndRightParen,
-      rightParen,
-      unexpectedBetweenRightParenAndEffectSpecifiers,
-      effectSpecifiers,
-      unexpectedBetweenEffectSpecifiersAndYieldClause,
-      yieldClause,
-      unexpectedBetweenYieldClauseAndReturnClause,
-      returnClause,
-      unexpectedAfterReturnClause
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionType,
-        count: 13,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeLeftParen?.raw)
-        layout.initializeElement(at: 1, to: leftParen.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenLeftParenAndParameters?.raw)
-        layout.initializeElement(at: 3, to: parameters.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenParametersAndRightParen?.raw)
-        layout.initializeElement(at: 5, to: rightParen.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenRightParenAndEffectSpecifiers?.raw)
-        layout.initializeElement(at: 7, to: effectSpecifiers?.raw)
-        layout.initializeElement(at: 8, to: unexpectedBetweenEffectSpecifiersAndYieldClause?.raw)
-        layout.initializeElement(at: 9, to: yieldClause?.raw)
-        layout.initializeElement(at: 10, to: unexpectedBetweenYieldClauseAndReturnClause?.raw)
-        layout.initializeElement(at: 11, to: returnClause.raw)
-        layout.initializeElement(at: 12, to: unexpectedAfterReturnClause?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndParameters) {
+    }
+    withExtendedLifetime(parameters) {
+    }
+    withExtendedLifetime(unexpectedBetweenParametersAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenRightParenAndEffectSpecifiers) {
+    }
+    withExtendedLifetime(effectSpecifiers) {
+    }
+    withExtendedLifetime(unexpectedBetweenEffectSpecifiersAndYieldClause) {
+    }
+    withExtendedLifetime(yieldClause) {
+    }
+    withExtendedLifetime(unexpectedBetweenYieldClauseAndReturnClause) {
+    }
+    withExtendedLifetime(returnClause) {
+    }
+    withExtendedLifetime(unexpectedAfterReturnClause) {
     }
   }
 
@@ -5205,37 +5380,44 @@ public struct FunctionYieldClauseSyntax: SyntaxProtocol, SyntaxHashable, _LeafSy
     _ unexpectedAfterRightParen: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionYieldClause,
+      count: 9,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeYieldsKeyword?.raw)
+      layout.initializeElement(at: 1, to: yieldsKeyword.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenYieldsKeywordAndLeftParen?.raw)
+      layout.initializeElement(at: 3, to: leftParen.raw)
+      layout.initializeElement(at: 4, to: unexpectedBetweenLeftParenAndYields?.raw)
+      layout.initializeElement(at: 5, to: yields.raw)
+      layout.initializeElement(at: 6, to: unexpectedBetweenYieldsAndRightParen?.raw)
+      layout.initializeElement(at: 7, to: rightParen.raw)
+      layout.initializeElement(at: 8, to: unexpectedAfterRightParen?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeYieldsKeyword,
-      yieldsKeyword,
-      unexpectedBetweenYieldsKeywordAndLeftParen,
-      leftParen,
-      unexpectedBetweenLeftParenAndYields,
-      yields,
-      unexpectedBetweenYieldsAndRightParen,
-      rightParen,
-      unexpectedAfterRightParen
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionYieldClause,
-        count: 9,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeYieldsKeyword?.raw)
-        layout.initializeElement(at: 1, to: yieldsKeyword.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenYieldsKeywordAndLeftParen?.raw)
-        layout.initializeElement(at: 3, to: leftParen.raw)
-        layout.initializeElement(at: 4, to: unexpectedBetweenLeftParenAndYields?.raw)
-        layout.initializeElement(at: 5, to: yields.raw)
-        layout.initializeElement(at: 6, to: unexpectedBetweenYieldsAndRightParen?.raw)
-        layout.initializeElement(at: 7, to: rightParen.raw)
-        layout.initializeElement(at: 8, to: unexpectedAfterRightParen?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeYieldsKeyword) {
+    }
+    withExtendedLifetime(yieldsKeyword) {
+    }
+    withExtendedLifetime(unexpectedBetweenYieldsKeywordAndLeftParen) {
+    }
+    withExtendedLifetime(leftParen) {
+    }
+    withExtendedLifetime(unexpectedBetweenLeftParenAndYields) {
+    }
+    withExtendedLifetime(yields) {
+    }
+    withExtendedLifetime(unexpectedBetweenYieldsAndRightParen) {
+    }
+    withExtendedLifetime(rightParen) {
+    }
+    withExtendedLifetime(unexpectedAfterRightParen) {
     }
   }
 
@@ -5426,29 +5608,32 @@ public struct FunctionYieldSyntax: SyntaxProtocol, SyntaxHashable, _LeafSyntaxNo
     _ unexpectedAfterTrailingComma: UnexpectedNodesSyntax? = nil,
     trailingTrivia: Trivia? = nil
   ) {
+    let arena = RawSyntaxArena.forBuilding()
+    let raw = RawSyntax.makeLayout(
+      kind: SyntaxKind.functionYield,
+      count: 5,
+      arena: arena,
+      leadingTrivia: leadingTrivia,
+      trailingTrivia: trailingTrivia
+    ) { layout in
+      layout.initializeElement(at: 0, to: unexpectedBeforeType?.raw)
+      layout.initializeElement(at: 1, to: type.raw)
+      layout.initializeElement(at: 2, to: unexpectedBetweenTypeAndTrailingComma?.raw)
+      layout.initializeElement(at: 3, to: trailingComma?.raw)
+      layout.initializeElement(at: 4, to: unexpectedAfterTrailingComma?.raw)
+    }
+    self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)
     // Extend the lifetime of all parameters so their arenas don't get destroyed
-    // before they can be added as children of the new arena.
-    self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-      unexpectedBeforeType,
-      Syntax(type),
-      unexpectedBetweenTypeAndTrailingComma,
-      trailingComma,
-      unexpectedAfterTrailingComma
-    ))) { (arena, _) in
-      let raw = RawSyntax.makeLayout(
-        kind: SyntaxKind.functionYield,
-        count: 5,
-        arena: arena,
-        leadingTrivia: leadingTrivia,
-        trailingTrivia: trailingTrivia
-      ) { layout in
-        layout.initializeElement(at: 0, to: unexpectedBeforeType?.raw)
-        layout.initializeElement(at: 1, to: type.raw)
-        layout.initializeElement(at: 2, to: unexpectedBetweenTypeAndTrailingComma?.raw)
-        layout.initializeElement(at: 3, to: trailingComma?.raw)
-        layout.initializeElement(at: 4, to: unexpectedAfterTrailingComma?.raw)
-      }
-      return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+    // before they have been added as children of the new arena.
+    withExtendedLifetime(unexpectedBeforeType) {
+    }
+    withExtendedLifetime(type) {
+    }
+    withExtendedLifetime(unexpectedBetweenTypeAndTrailingComma) {
+    }
+    withExtendedLifetime(trailingComma) {
+    }
+    withExtendedLifetime(unexpectedAfterTrailingComma) {
     }
   }
 

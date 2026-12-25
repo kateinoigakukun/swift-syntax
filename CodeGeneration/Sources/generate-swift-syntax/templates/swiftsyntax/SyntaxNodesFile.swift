@@ -77,16 +77,9 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
           \(initSignature.generateInitializerDeclHeader())
           """
         ) {
-          // Generic parameters are kept alive as `Syntax`, so that the tuple's
-          // type is known statically rather than formed at run time.
-          let lifetimeElements = node.children.map { child -> String in
-            let name = child.baseCallName.description
-            guard child.kind.isNodeChoicesEmpty && child.hasBaseType else {
-              return name
-            }
-            return child.isOptional ? "\(name).map { Syntax($0) }" : "Syntax(\(name))"
-          }
-
+          // Each parameter is kept alive on its own, at the end. Collecting them
+          // in a tuple copies every one of them, and destroys the tuple through
+          // its type's metadata, which costs more than building the node.
           let initializeChildren = node.children.enumerated().map { (index, child) -> String in
             let raw = MemberAccessExprSyntax(
               base: child.buildableType.optionalChained(
@@ -98,26 +91,34 @@ func syntaxNode(nodesStartingWith: [Character]) -> SourceFileSyntax {
             return "layout.initializeElement(at: \(index), to: \(raw))"
           }
 
-          ExprSyntax(
+          DeclSyntax("let arena = RawSyntaxArena.forBuilding()")
+          DeclSyntax(
             """
-            // Extend the lifetime of all parameters so their arenas don't get destroyed
-            // before they can be added as children of the new arena.
-            self = withExtendedLifetime((RawSyntaxArena.forBuilding(), (
-              \(raw: lifetimeElements.joined(separator: ",\n"))
-            ))) { (arena, _) in
-              let raw = RawSyntax.makeLayout(
-                kind: SyntaxKind.\(node.memberCallName),
-                count: \(raw: node.children.count),
-                arena: arena,
-                leadingTrivia: leadingTrivia,
-                trailingTrivia: trailingTrivia
-              ) { layout in
-                \(raw: initializeChildren.joined(separator: "\n"))
-              }
-              return Syntax.forRoot(raw, rawNodeArena: arena).cast(Self.self)
+            let raw = RawSyntax.makeLayout(
+              kind: SyntaxKind.\(node.memberCallName),
+              count: \(raw: node.children.count),
+              arena: arena,
+              leadingTrivia: leadingTrivia,
+              trailingTrivia: trailingTrivia
+            ) { layout in
+              \(raw: initializeChildren.joined(separator: "\n"))
             }
             """
           )
+          ExprSyntax("self._syntaxNode = Syntax.forRoot(raw, rawNodeArena: arena)")
+          for (index, child) in node.children.enumerated() {
+            if index == 0 {
+              ExprSyntax(
+                """
+                // Extend the lifetime of all parameters so their arenas don't get destroyed
+                // before they have been added as children of the new arena.
+                withExtendedLifetime(\(child.baseCallName)) {}
+                """
+              )
+            } else {
+              ExprSyntax("withExtendedLifetime(\(child.baseCallName)) {}")
+            }
+          }
         }
 
         for (index, child) in node.children.enumerated() {
