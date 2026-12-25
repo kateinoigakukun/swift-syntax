@@ -375,7 +375,7 @@ public enum TokenKind: Hashable, Sendable {
 }
 
 extension TokenKind: Equatable {
-  public static func == (lhs: TokenKind, rhs: TokenKind) -> Bool {
+  public static func ==(lhs: TokenKind, rhs: TokenKind) -> Bool {
     switch (lhs, rhs) {
     case (.arrow, .arrow):
       return true
@@ -868,50 +868,14 @@ extension TokenKind {
   @_spi(RawSyntax)
   public static func fromRaw(kind rawKind: RawTokenKind, text: String) -> TokenKind {
     switch rawKind {
-    case .arrow:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .arrow
-    case .atSign:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .atSign
-    case .backslash:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .backslash
-    case .backtick:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .backtick
     case .binaryOperator:
       return .binaryOperator(text)
-    case .colon:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .colon
-    case .colonColon:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .colonColon
-    case .comma:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .comma
     case .dollarIdentifier:
       return .dollarIdentifier(text)
-    case .ellipsis:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .ellipsis
-    case .endOfFile:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .endOfFile
-    case .equal:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .equal
-    case .exclamationMark:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .exclamationMark
     case .floatLiteral:
       return .floatLiteral(text)
     case .identifier:
       return .identifier(text)
-    case .infixQuestionMark:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .infixQuestionMark
     case .integerLiteral:
       return .integerLiteral(text)
     case .keyword:
@@ -919,56 +883,8 @@ extension TokenKind {
       return text.withSyntaxText { text in
         return .keyword(Keyword(text)!)
       }
-    case .leftAngle:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .leftAngle
-    case .leftBrace:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .leftBrace
-    case .leftParen:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .leftParen
-    case .leftSquare:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .leftSquare
-    case .multilineStringQuote:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .multilineStringQuote
-    case .period:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .period
     case .postfixOperator:
       return .postfixOperator(text)
-    case .postfixQuestionMark:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .postfixQuestionMark
-    case .pound:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .pound
-    case .poundAvailable:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundAvailable
-    case .poundElse:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundElse
-    case .poundElseif:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundElseif
-    case .poundEndif:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundEndif
-    case .poundIf:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundIf
-    case .poundSourceLocation:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundSourceLocation
-    case .poundUnavailable:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .poundUnavailable
-    case .prefixAmpersand:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .prefixAmpersand
     case .prefixOperator:
       return .prefixOperator(text)
     case .rawStringPoundDelimiter:
@@ -977,39 +893,93 @@ extension TokenKind {
       return .regexLiteralPattern(text)
     case .regexPoundDelimiter:
       return .regexPoundDelimiter(text)
-    case .regexSlash:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .regexSlash
-    case .rightAngle:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .rightAngle
-    case .rightBrace:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .rightBrace
-    case .rightParen:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .rightParen
-    case .rightSquare:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .rightSquare
-    case .semicolon:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .semicolon
     case .shebang:
       return .shebang(text)
-    case .singleQuote:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .singleQuote
-    case .stringQuote:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
-      return .stringQuote
     case .stringSegment:
       return .stringSegment(text)
     case .unknown:
       return .unknown(text)
+    default:
+      break
+    }
+    precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
+    switch rawKind {
+    case .arrow:
+      return .arrow
+    case .atSign:
+      return .atSign
+    case .backslash:
+      return .backslash
+    case .backtick:
+      return .backtick
+    case .colon:
+      return .colon
+    case .colonColon:
+      return .colonColon
+    case .comma:
+      return .comma
+    case .ellipsis:
+      return .ellipsis
+    case .endOfFile:
+      return .endOfFile
+    case .equal:
+      return .equal
+    case .exclamationMark:
+      return .exclamationMark
+    case .infixQuestionMark:
+      return .infixQuestionMark
+    case .leftAngle:
+      return .leftAngle
+    case .leftBrace:
+      return .leftBrace
+    case .leftParen:
+      return .leftParen
+    case .leftSquare:
+      return .leftSquare
+    case .multilineStringQuote:
+      return .multilineStringQuote
+    case .period:
+      return .period
+    case .postfixQuestionMark:
+      return .postfixQuestionMark
+    case .pound:
+      return .pound
+    case .poundAvailable:
+      return .poundAvailable
+    case .poundElse:
+      return .poundElse
+    case .poundElseif:
+      return .poundElseif
+    case .poundEndif:
+      return .poundEndif
+    case .poundIf:
+      return .poundIf
+    case .poundSourceLocation:
+      return .poundSourceLocation
+    case .poundUnavailable:
+      return .poundUnavailable
+    case .prefixAmpersand:
+      return .prefixAmpersand
+    case .regexSlash:
+      return .regexSlash
+    case .rightAngle:
+      return .rightAngle
+    case .rightBrace:
+      return .rightBrace
+    case .rightParen:
+      return .rightParen
+    case .rightSquare:
+      return .rightSquare
+    case .semicolon:
+      return .semicolon
+    case .singleQuote:
+      return .singleQuote
+    case .stringQuote:
+      return .stringQuote
     case .wildcard:
-      precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)
       return .wildcard
+    default:
+      preconditionFailure("kinds with associated text are handled above")
     }
   }
 

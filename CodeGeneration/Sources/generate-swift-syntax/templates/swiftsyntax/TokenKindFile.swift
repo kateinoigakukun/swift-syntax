@@ -249,6 +249,9 @@ let tokenKindFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
       public static func fromRaw(kind rawKind: RawTokenKind, text: String) -> TokenKind
       """
     ) {
+      // The kinds without associated text all check `text` the same way, so
+      // that check is not repeated for each of them: it is most of the code
+      // otherwise.
       try! SwitchExprSyntax("switch rawKind") {
         for tokenSpec in Token.allCases.map(\.spec) {
           if tokenSpec.kind == .keyword {
@@ -262,16 +265,27 @@ let tokenKindFile = SourceFileSyntax(leadingTrivia: copyrightHeader) {
                 """
               )
             }
-          } else if tokenSpec.text != nil {
-            SwitchCaseSyntax("case .\(tokenSpec.enumCaseCallName):") {
-              ExprSyntax("precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)")
-              StmtSyntax("return .\(tokenSpec.memberCallName)")
-            }
-          } else {
+          } else if tokenSpec.text == nil {
             SwitchCaseSyntax("case .\(tokenSpec.enumCaseCallName):") {
               StmtSyntax("return .\(tokenSpec.memberCallName)(text)")
             }
           }
+        }
+        SwitchCaseSyntax("default:") {
+          StmtSyntax("break")
+        }
+      }
+
+      ExprSyntax("precondition(text.isEmpty || rawKind.defaultText.map(String.init) == text)")
+
+      try! SwitchExprSyntax("switch rawKind") {
+        for tokenSpec in Token.allCases.map(\.spec) where tokenSpec.kind != .keyword && tokenSpec.text != nil {
+          SwitchCaseSyntax("case .\(tokenSpec.enumCaseCallName):") {
+            StmtSyntax("return .\(tokenSpec.memberCallName)")
+          }
+        }
+        SwitchCaseSyntax("default:") {
+          ExprSyntax(#"preconditionFailure("kinds with associated text are handled above")"#)
         }
       }
     }
