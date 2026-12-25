@@ -76,6 +76,8 @@ private struct FormattedTextWriter {
 
   struct Token {
     let view: RawSyntaxTokenView
+    /// The trivia of this token, only valid if `areAllTokensPlain`.
+    let plainTrivia: PlainTrivia
     let spacing: TokenSpacing
     /// Index of the parent in `nodes`, or `-1` if this is the root.
     let parentNode: Int
@@ -98,6 +100,8 @@ private struct FormattedTextWriter {
 
   private var nodes: [Node] = []
   private var tokens: [Token] = []
+  /// Whether the trivia of every token can be represented as a `PlainTrivia`.
+  private var areAllTokensPlain = true
   private var pendingIndentationStarts = 0
   private var pendingIndentationEnds = 0
   private var pendingNewline = false
@@ -126,7 +130,13 @@ private struct FormattedTextWriter {
       return ""
     }
     output.reserveCapacity(Int(root.byteLength) * 2)
-    writeTokens()
+    if areAllTokensPlain, let width = Self.spaceCount(indentationWidth),
+      let initialIndentation = Self.spaceCount(indentationStack[0].indentation)
+    {
+      writePlainTokens(indentationWidth: width, initialIndentation: initialIndentation)
+    } else {
+      writeTokens()
+    }
     return String(decoding: output, as: UTF8.self)
   }
 
@@ -145,10 +155,19 @@ private struct FormattedTextWriter {
       if requiresIndent {
         pendingIndentationStarts += 1
       }
+      var plainTrivia = PlainTrivia()
+      if areAllTokensPlain {
+        if let plain = PlainTrivia(view) {
+          plainTrivia = plain
+        } else {
+          areAllTokensPlain = false
+        }
+      }
       let isClosureLeftBrace = parentKind.map { LayoutSlots.isClosureLeftBrace(parent: $0, index: index) } ?? false
       tokens.append(
         Token(
           view: view,
+          plainTrivia: plainTrivia,
           spacing: TokenSpacing(tokenView: view, parent: parentKind, index: index),
           parentNode: parentNode,
           indentationStarts: pendingIndentationStarts,
@@ -433,6 +452,174 @@ private struct FormattedTextWriter {
       if let nextTrivia {
         trivia = nextTrivia
       }
+    }
+  }
+
+  // MARK: Writing tokens with plain trivia
+
+  /// The trivia of a token whose leading trivia is any number of newlines followed
+  /// by any number of spaces and whose trailing trivia is any number of spaces.
+  ///
+  /// Most trees that macros create only have tokens like that.
+  struct PlainTrivia {
+    var leadingNewlines = 0
+    var leadingSpaces = 0
+    var trailingSpaces = 0
+
+    init() {}
+
+    init?(_ view: RawSyntaxTokenView) {
+      // The pieces of a materialized token can differ from those that parsing its
+      // text gives, so only accept the case without any.
+      let hasLeading = view.leadingTriviaByteLength != 0
+      let hasTrailing = view.trailingTriviaByteLength != 0
+      if !hasLeading && !hasTrailing {
+        return
+      }
+      if view.isMaterialized {
+        return nil
+      }
+      if hasLeading {
+        let (newlines, spaces, isPlain) = view.leadingTrivia { text -> (Int, Int, Bool) in
+          let newlines = Self.count(UInt8(ascii: "\n"), in: text, from: 0)
+          let spaces = Self.count(UInt8(ascii: " "), in: text, from: newlines)
+          return (newlines, spaces, newlines + spaces == text.count)
+        }
+        guard isPlain else { return nil }
+        leadingNewlines = newlines
+        leadingSpaces = spaces
+      }
+      if hasTrailing {
+        let (spaces, isPlain) = view.trailingTrivia { text -> (Int, Bool) in
+          let spaces = Self.count(UInt8(ascii: " "), in: text, from: 0)
+          return (spaces, spaces == text.count)
+        }
+        guard isPlain else { return nil }
+        trailingSpaces = spaces
+      }
+    }
+
+    private static func count(_ byte: UInt8, in text: SyntaxText, from start: Int) -> Int {
+      var index = start
+      while index < text.count, text[index] == byte {
+        index &+= 1
+      }
+      return index &- start
+    }
+
+    var hasLeading: Bool { leadingNewlines != 0 || leadingSpaces != 0 }
+  }
+
+  /// The number of spaces `trivia` consists of, or `nil` if it contains anything else.
+  private static func spaceCount(_ trivia: Trivia) -> Int? {
+    var result = 0
+    for piece in trivia.pieces {
+      guard case .spaces(let count) = piece else { return nil }
+      result += count
+    }
+    return result
+  }
+
+  /// Does the same as `writeTokens`, which see for explanations, if all tokens have
+  /// plain trivia and indentation is by spaces. Trivia is then just a few numbers.
+  private mutating func writePlainTokens(indentationWidth: Int, initialIndentation: Int) {
+    var indentationStack = [(indentation: initialIndentation, isUserDefined: false)]
+    // The indentation of the anchor points; -1 for the other tokens.
+    var anchorPoints = Array(repeating: -1, count: tokens.count)
+    var requiresNewlineBeforeToken = requiresNewline(before: 0)
+    var previousTokenEndsWithNewline = true
+
+    for index in 0..<tokens.count {
+      let token = tokens[index]
+      let trivia = token.plainTrivia
+      let text = token.view.rawText
+      let isInitialToken = index == 0
+      let isLastToken = index == tokens.count - 1
+      let isStringSegment = token.spacing.kind == .stringSegment
+      let isStringSegmentEndingInNewline = isStringSegment && text.endsWithNewline
+
+      if token.indentationEnds > 0 {
+        indentationStack.removeLast(token.indentationEnds)
+      }
+      if token.indentationStarts > 0 {
+        if trivia.leadingNewlines > 0, trivia.leadingSpaces > 0,
+          let base = indentationStack.last(where: { !$0.isUserDefined })?.indentation
+        {
+          for _ in 0..<token.indentationStarts {
+            indentationStack.append((indentation: base + trivia.leadingSpaces, isUserDefined: true))
+          }
+        } else {
+          for _ in 0..<token.indentationStarts {
+            let indentation = indentationStack.last!.indentation + indentationWidth
+            indentationStack.append((indentation: indentation, isUserDefined: false))
+          }
+        }
+      }
+      let currentIndentation = indentationStack.last!.indentation
+
+      // Determine how the next token starts.
+      var requiresNewlineBeforeNextToken = false
+      var nextTokenWillStartWithNewline = false
+      var trailingSpaces = trivia.trailingSpaces
+      if !isLastToken {
+        let next = tokens[index + 1]
+        requiresNewlineBeforeNextToken = requiresNewline(before: index + 1)
+        nextTokenWillStartWithNewline =
+          (next.plainTrivia.hasLeading ? next.plainTrivia.leadingNewlines > 0 : next.view.rawText.startsWithNewline)
+          || (requiresNewlineBeforeNextToken && !isStringSegmentEndingInNewline)
+        if trailingSpaces == 0, !requiresNewlineBeforeNextToken, !next.plainTrivia.hasLeading,
+          TokenSpacing.requiresWhitespace(token.spacing, next.spacing)
+        {
+          trailingSpaces = 1
+        }
+      }
+
+      var newlines = trivia.leadingNewlines
+      var spaces = trivia.leadingSpaces
+      if requiresNewlineBeforeToken && newlines == 0 && !previousTokenEndsWithNewline {
+        newlines = 1
+      }
+      let isOnNewline = newlines > 0 || previousTokenEndsWithNewline
+      if !isStringSegment && isOnNewline && spaces == 0 {
+        anchorPoints[index] = currentIndentation
+      }
+
+      if isOnNewline {
+        let isFollowedByNewline =
+          text.isEmpty ? trivia.trailingSpaces == 0 && nextTokenWillStartWithNewline : text.startsWithNewline
+        if isFollowedByNewline {
+          spaces = 0
+        } else if token.isInsideStringLiteral || spaces > 0 {
+          var node = token.parentNode
+          while node >= 0 {
+            let indentation = anchorPoints[nodes[node].firstToken]
+            if indentation >= 0 {
+              spaces += indentation
+              break
+            }
+            node = nodes[node].parent
+          }
+        } else {
+          spaces += currentIndentation
+        }
+      } else if spaces > 0, text.isEmpty ? trivia.trailingSpaces == 0 && nextTokenWillStartWithNewline : text.startsWithNewline {
+        spaces = 0
+      }
+      if nextTokenWillStartWithNewline {
+        trailingSpaces = 0
+      }
+
+      if !(isInitialToken && trimmed) {
+        for _ in 0..<newlines { output.append(UInt8(ascii: "\n")) }
+        for _ in 0..<spaces { output.append(UInt8(ascii: " ")) }
+      }
+      output.append(contentsOf: text)
+      if !(isLastToken && trimmed) {
+        for _ in 0..<trailingSpaces { output.append(UInt8(ascii: " ")) }
+      }
+
+      previousTokenEndsWithNewline = isStringSegmentEndingInNewline
+      requiresNewlineBeforeToken = requiresNewlineBeforeNextToken
     }
   }
 

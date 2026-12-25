@@ -113,8 +113,7 @@ enum LayoutSlots {
 /// The parts of a token that determine the whitespace around it.
 struct TokenSpacing {
   let kind: RawTokenKind
-  /// The keyword if `kind` is `.keyword`.
-  let keyword: Keyword?
+  private let tokenView: RawSyntaxTokenView
   /// The kind of the token's parent, `nil` if the token is the root.
   let parent: SyntaxKind?
   /// The index of the token in the layout of its parent.
@@ -123,7 +122,7 @@ struct TokenSpacing {
   @inline(__always)
   init(tokenView: RawSyntaxTokenView, parent: SyntaxKind?, index: Int) {
     self.kind = tokenView.rawKind
-    self.keyword = kind == .keyword ? Keyword(tokenView.rawText) : nil
+    self.tokenView = tokenView
     self.parent = parent
     self.index = index
   }
@@ -175,7 +174,7 @@ struct TokenSpacing {
       break
     }
 
-    switch first.kind {
+    keyword: switch first.kind {
     case .colonColon:
       if second.kind == .identifier { return false }
     case .dollarIdentifier,  // a.b
@@ -197,7 +196,14 @@ struct TokenSpacing {
         break
       }
     case .keyword:
-      switch first.keyword {
+      switch second.kind {
+      case .period, .leftAngle, .leftSquare:
+        break
+      default:
+        // No keyword is special before other tokens, so don't look it up.
+        break keyword
+      }
+      switch Keyword(first.tokenView.rawText) {
       case .Any, .super:  // Any.Type, super.someProperty
         if second.kind == .period { return false }
       case .`init`:  // init<T>()

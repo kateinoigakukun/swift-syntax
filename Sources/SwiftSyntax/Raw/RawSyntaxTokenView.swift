@@ -39,6 +39,18 @@ public struct RawSyntaxTokenView: Sendable {
     }
   }
 
+  /// Whether this token stores its trivia as pieces, which can be different from
+  /// the pieces that its text would be parsed into.
+  @_spi(RawSyntax)
+  public var isMaterialized: Bool {
+    switch raw.header {
+    case .materializedToken:
+      return true
+    case .smolParsedToken, .parsedToken, .layout:
+      return false
+    }
+  }
+
   /// Token kind of this node.
   @_spi(RawSyntax)
   public var rawKind: RawTokenKind {

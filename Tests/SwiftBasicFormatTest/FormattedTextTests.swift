@@ -59,6 +59,54 @@ final class FormattedTextTests: XCTestCase {
     check("func f() {\n      foo(\n        a,\n          b: 1 /* c */ , c\n    )   \n\tbar()  \n}")
   }
 
+  /// Trees whose trivia only consists of newlines and spaces take a separate path.
+  func testRandomWhitespace() {
+    struct Generator: RandomNumberGenerator {
+      var state: UInt64
+      mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return (state ^ (state >> 29)) &* 0xBF58_476D_1CE4_E5B9
+      }
+    }
+    var generator = Generator(state: 1)
+    let sources = [
+      "struct S<T: P> { let a: [String: Int] = [:]; func f(_ x: (Int) -> Void) async throws -> Int { x(1); return a.count } }",
+      "if xs.contains(where: { $0 == 1 }), let y { foo { bar in baz(bar) } } else { a ? b : c }",
+      "switch x { case .a: f()\n case .b where c: g(a, b: [1, 2])\n default: break }",
+      "let x = \"a \\(b.map { $0 + 1 }) c\"\nlet y = #\"raw\"#",
+      "func f() {\n  let x = \"\"\"\n    multi \\(line {\n     1 })\n      indented\n\n    \"\"\"\n}",
+      "#if DEBUG\n#elseif os(Linux)\nfoo()\n#else\n#endif\nstruct S {\n#if A\nvar a: Int { get }\n#endif\n}",
+      "@available(macOS 11.2, *) public init?<T>(_ a: Self.Type) { self[0] = super.init(a: Any.self) }",
+    ]
+    var checkedCount = 0
+    for source in sources {
+      let tokens = Array(Parser.parse(source: source).tokens(viewMode: .sourceAccurate))
+      for _ in 0..<150 {
+        var text = ""
+        for token in tokens {
+          let changes = Int.random(in: 0..<4, using: &generator) == 0
+          let whitespace = ["", " ", "  ", "\n", "\n   ", "\n\n  "].randomElement(using: &generator)!
+          text += changes ? whitespace : token.leadingTrivia.description
+          text += token.text
+          text += changes && token.trailingTrivia.isEmpty ? "" : token.trailingTrivia.description
+        }
+        let tree = Parser.parse(source: text)
+        checkedCount += tree.hasError ? 0 : 1
+        for indentation: Trivia in [.spaces(2), .spaces(4)] {
+          let format = { BasicFormat(indentationWidth: indentation, initialIndentation: .spaces(1)) }
+          let formatted = tree.formatted(using: format())
+          XCTAssertEqual(
+            tree.formattedTrimmedDescription(using: format()),
+            formatted.trimmedDescription(matching: \.isWhitespace),
+            text.debugDescription
+          )
+          XCTAssertEqual(tree.formattedDescription(using: format()), formatted.description, text.debugDescription)
+        }
+      }
+    }
+    XCTAssertGreaterThan(checkedCount, 300)
+  }
+
   func testEmptyTree() {
     let list = CodeBlockItemListSyntax([])
     XCTAssertEqual(list.formattedTrimmedDescription(using: BasicFormat()), "")
