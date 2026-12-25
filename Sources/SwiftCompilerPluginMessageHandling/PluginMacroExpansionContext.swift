@@ -70,7 +70,25 @@ class ParsedSyntaxRegistry {
     }
   }
 
-  private var storage: LRUCache<Key, Syntax>
+  /// A parsed node, which also remembers the result of folding its operators.
+  final class Entry {
+    let node: Syntax
+
+    /// `node` with its operators folded using the standard operators.
+    private(set) lazy var folded: Syntax = foldOperators()
+
+    init(node: Syntax) {
+      self.node = node
+    }
+
+    /// Folds the operators of `node` anew. Unlike `folded`, this doesn't return
+    /// the same node every time if there is anything to fold.
+    func foldOperators() -> Syntax {
+      return OperatorTable.standardOperators.foldAll(node, errorHandler: { _ in /*ignore*/ })
+    }
+  }
+
+  private var storage: LRUCache<Key, Entry>
 
   init(cacheCapacity: Int) {
     self.storage = LRUCache(capacity: cacheCapacity)
@@ -117,6 +135,15 @@ class ParsedSyntaxRegistry {
     swiftVersion: Parser.SwiftVersion?,
     languageFeatures: Parser.LanguageFeatures?
   ) -> Syntax {
+    return entry(source: source, kind: kind, swiftVersion: swiftVersion, languageFeatures: languageFeatures).node
+  }
+
+  func entry(
+    source: String,
+    kind: PluginMessage.Syntax.Kind,
+    swiftVersion: Parser.SwiftVersion?,
+    languageFeatures: Parser.LanguageFeatures?
+  ) -> Entry {
     let swiftVersion = swiftVersion ?? Parser.defaultSwiftVersion
     let languageFeatures = languageFeatures ?? Parser.LanguageFeatures()
     let key = Key(
@@ -129,14 +156,16 @@ class ParsedSyntaxRegistry {
       return cached
     }
 
-    let node = parse(
-      source: source,
-      kind: kind,
-      swiftVersion: swiftVersion,
-      languageFeatures: languageFeatures
+    let entry = Entry(
+      node: parse(
+        source: source,
+        kind: kind,
+        swiftVersion: swiftVersion,
+        languageFeatures: languageFeatures
+      )
     )
-    storage[key] = node
-    return node
+    storage[key] = entry
+    return entry
   }
 }
 
@@ -237,20 +266,26 @@ class SourceManager {
 
   /// Convert syntax information to a ``Syntax`` node. The location informations
   /// are cached in the source manager to provide `location(of:)` et al.
+  ///
+  /// If `foldOperators`, the operators in the node are folded using the
+  /// standard operators.
   func add(
     _ syntaxInfo: PluginMessage.Syntax,
     swiftVersion: Parser.SwiftVersion?,
     languageFeatures: Parser.LanguageFeatures?,
-    foldingWith operatorTable: OperatorTable?
+    foldOperators: Bool
   ) -> Syntax {
-    var node = syntaxRegistry.get(
+    let entry = syntaxRegistry.entry(
       source: syntaxInfo.source,
       kind: syntaxInfo.kind,
       swiftVersion: swiftVersion,
       languageFeatures: languageFeatures
     )
-    if let operatorTable {
-      node = operatorTable.foldAll(node, errorHandler: { _ in /*ignore*/ })
+    var node = foldOperators ? entry.folded : entry.node
+    if foldOperators, knownSourceSyntax[node.id] != nil {
+      // The same source was already added, probably from another location. Nodes
+      // are told apart by their identity, so use another one if possible.
+      node = entry.foldOperators()
     }
 
     // Copy the location info from the plugin message.

@@ -183,7 +183,7 @@ public class PluginProviderMessageHandler<Provider: PluginProvider>: PluginMessa
 
   public init(provider: Provider) {
     self.provider = provider
-    self.syntaxRegistry = ParsedSyntaxRegistry(cacheCapacity: 16)
+    self.syntaxRegistry = ParsedSyntaxRegistry(cacheCapacity: 32)
     self.staticBuildConfigurationCache = LRUCache(capacity: 4)
     self.hostCapability = HostCapability()
   }

@@ -31,7 +31,6 @@ extension PluginProviderMessageHandler {
     sourceManager: SourceManager,
     swiftVersion: Parser.SwiftVersion?,
     languageFeatures: Parser.LanguageFeatures?,
-    operatorTable: OperatorTable,
     fallbackSyntax: some SyntaxProtocol
   ) -> [Syntax] {
     // If we weren't provided with a lexical context, retrieve it from the
@@ -45,7 +44,7 @@ extension PluginProviderMessageHandler {
         $0,
         swiftVersion: swiftVersion,
         languageFeatures: languageFeatures,
-        foldingWith: operatorTable
+        foldOperators: true
       )
     }
   }
@@ -66,7 +65,7 @@ extension PluginProviderMessageHandler {
       expandingSyntax,
       swiftVersion: swiftVersion,
       languageFeatures: languageFeatures,
-      foldingWith: .standardOperators
+      foldOperators: true
     )
 
     let context = PluginMacroExpansionContext(
@@ -76,7 +75,6 @@ extension PluginProviderMessageHandler {
         sourceManager: sourceManager,
         swiftVersion: swiftVersion,
         languageFeatures: languageFeatures,
-        operatorTable: .standardOperators,
         fallbackSyntax: syntax
       ),
       expansionDiscriminator: discriminator,
@@ -143,7 +141,7 @@ extension PluginProviderMessageHandler {
         syntax,
         swiftVersion: swiftVersion,
         languageFeatures: languageFeatures,
-        foldingWith: foldOperators ? .standardOperators : nil
+        foldOperators: foldOperators
       )
     }
 
@@ -168,7 +166,6 @@ extension PluginProviderMessageHandler {
         sourceManager: sourceManager,
         swiftVersion: swiftVersion,
         languageFeatures: languageFeatures,
-        operatorTable: .standardOperators,
         fallbackSyntax: declarationNode
       ),
       expansionDiscriminator: discriminator,

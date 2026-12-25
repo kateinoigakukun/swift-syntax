@@ -13,6 +13,7 @@
 @_spi(PluginMessage) @testable import SwiftCompilerPluginMessageHandling
 @_spi(ExperimentalLanguageFeatures) import SwiftParser
 import SwiftSyntax
+import SwiftSyntaxMacros
 import XCTest
 
 final class ParsedSyntaxRegistryTests: XCTestCase {
@@ -61,5 +62,41 @@ final class ParsedSyntaxRegistryTests: XCTestCase {
     let again = get("a + 1")
     XCTAssertEqual(again.description, "a + 1")
     XCTAssertNotEqual(again.id, a.id)
+  }
+
+  /// Folding operators anew for the same source gives an equal tree, but sources
+  /// at different locations of one request keep nodes of their own.
+  func testFoldsOperatorsOnce() {
+    let registry = ParsedSyntaxRegistry(cacheCapacity: 2)
+    func add(_ source: String, line: Int, to sourceManager: SourceManager) -> Syntax {
+      sourceManager.add(
+        PluginMessage.Syntax(
+          kind: .expression,
+          source: source,
+          location: .init(fileID: "M/a.swift", fileName: "a.swift", offset: 0, line: line, column: 1)
+        ),
+        swiftVersion: nil,
+        languageFeatures: nil,
+        foldOperators: true
+      )
+    }
+    func line(of node: Syntax, in sourceManager: SourceManager) -> Int? {
+      sourceManager.location(of: node, at: .afterLeadingTrivia, filePathMode: .fileID)?.line
+    }
+
+    let first = SourceManager(syntaxRegistry: registry)
+    let a = add("a + b * c", line: 1, to: first)
+    XCTAssert(a.is(InfixOperatorExprSyntax.self))
+    XCTAssertFalse(a.hasSequenceExpr)
+    let sameSource = add("a + b * c", line: 7, to: first)
+    XCTAssertEqual(sameSource.description, a.description)
+    XCTAssertNotEqual(sameSource.id, a.id)
+    XCTAssertEqual(line(of: a, in: first), 1)
+    XCTAssertEqual(line(of: sameSource, in: first), 7)
+
+    let second = SourceManager(syntaxRegistry: registry)
+    let again = add("a + b * c", line: 3, to: second)
+    XCTAssertEqual(again.id, a.id)
+    XCTAssertEqual(line(of: again, in: second), 3)
   }
 }
