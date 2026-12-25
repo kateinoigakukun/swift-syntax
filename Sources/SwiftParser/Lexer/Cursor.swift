@@ -2696,17 +2696,12 @@ extension Lexer.Cursor {
     let dollarConsumed = self.advance(matching: "$")
     precondition(dollarConsumed)
 
-    var isAllDigits = true
-    while true {
-      if let peeked = self.peek(), Unicode.Scalar(peeked).isDigit {
-        _ = self.advance()
-        continue
-      } else if self.advance(if: { $0.isValidIdentifierContinuationCodePoint }) {
-        isAllDigits = false
-        continue
-      }
-      break
+    while let peeked = self.peek(), Unicode.Scalar(peeked).isDigit {
+      _ = self.advance()
     }
+    let digitsEnd = self.input.baseAddress
+    self.advanceOverIdentifierContinuationCharacters()
+    let isAllDigits = self.input.baseAddress == digitsEnd
 
     // If there is a standalone '$', treat it like an identifier.
     if self.input.baseAddress == tokStart.input.baseAddress {
