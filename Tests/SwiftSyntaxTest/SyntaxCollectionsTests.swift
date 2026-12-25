@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
+@_spi(RawSyntax) import SwiftSyntax
 import SwiftSyntaxBuilder
 import XCTest
 import _SwiftSyntaxTestSupport
@@ -263,5 +263,31 @@ class SyntaxCollectionsTests: XCTestCase {
     let filteredElements = array.elements.filter { _ in true }
     // The filtered sequence should have the `ArrayExprSyntax` as a parent
     XCTAssert(filteredElements.parent?.is(ArrayExprSyntax.self) ?? false)
+  }
+
+  /// A collection keeps the arena of each of its elements alive, however many
+  /// arenas that is and however often one of them comes up.
+  func testElementsFromManyArenas() {
+    for count in [0, 1, 2, 3, 4, 9, 10, 11, 12, 40] {
+      var elements: [ArrayElementSyntax] = []
+      var expected = ""
+      for i in 0..<count {
+        // Every third element is one that is already in the collection.
+        let element = i % 3 == 2 ? elements[i / 2] : intElement(i)
+        elements.append(element)
+        expected += element.description
+      }
+      var seen: Set<SyntaxIdentifier> = []
+      var arenaCount = 1
+      for element in elements where seen.insert(element.id).inserted {
+        arenaCount += element.raw.arena.retainedArenaCount
+      }
+      let list = ArrayElementListSyntax(elements)
+      elements = []
+      XCTAssertEqual(list.description, expected, "\(count) elements")
+      XCTAssertEqual(list.count, count)
+      XCTAssertEqual(list.map(\.description).joined(), expected, "\(count) elements")
+      XCTAssertEqual(list.raw.arena.retainedArenaCount, arenaCount, "\(count) elements")
+    }
   }
 }

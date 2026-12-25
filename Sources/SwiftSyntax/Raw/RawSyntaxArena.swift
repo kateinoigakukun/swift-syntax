@@ -57,12 +57,20 @@ public class RawSyntaxArena {
   // `@exclusivity(unchecked)`: an arena is used by one thread at a time, and
   // the dynamic checks are a large part of the cost of building small trees.
   //
-  // Most arenas have at most two children, so the first two are kept inline
-  // and only the rest go in a set, which then doesn't need storage.
+  // Most arenas have at most two children, so the first two are kept inline.
+  // A node made from nodes of its own, like one a macro builds, has a few more,
+  // one per child: those are kept inline too and searched linearly. Only what
+  // doesn't fit there goes in a set, which then doesn't need storage, hashing or
+  // growing for any but an unusually wide node.
   @exclusivity(unchecked)
   private var firstChildRef: RawSyntaxArenaRef?
   @exclusivity(unchecked)
   private var secondChildRef: RawSyntaxArenaRef?
+  /// The children after the second, in the first `fewChildRefsCount` elements.
+  @exclusivity(unchecked)
+  private var fewChildRefs: FewChildRefs
+  @exclusivity(unchecked)
+  private var fewChildRefsCount: Int
   @exclusivity(unchecked)
   private var childRefs: Set<RawSyntaxArenaRef>
   /// The arena most recently added to `childRefs`. The children of a node
@@ -93,6 +101,8 @@ public class RawSyntaxArena {
     self.allocator = BumpPtrAllocatorStorage(initialSlabSize: slabSize)
     self.firstChildRef = nil
     self.secondChildRef = nil
+    self.fewChildRefs = (nil, nil, nil, nil, nil, nil, nil, nil)
+    self.fewChildRefsCount = 0
     self.childRefs = []
     self.lastChildRef = nil
     #if DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
@@ -192,7 +202,7 @@ public class RawSyntaxArena {
     } else if secondChildRef == otherRef {
       inserted = false
     } else {
-      inserted = childRefs.insert(otherRef).inserted
+      inserted = insertAfterSecondChild(otherRef)
     }
     if inserted {
       otherRef.retain()
@@ -202,10 +212,57 @@ public class RawSyntaxArena {
     }
   }
 
+  /// As many children after the second as are kept without a set.
+  private typealias FewChildRefs = (
+    RawSyntaxArenaRef?, RawSyntaxArenaRef?, RawSyntaxArenaRef?, RawSyntaxArenaRef?,
+    RawSyntaxArenaRef?, RawSyntaxArenaRef?, RawSyntaxArenaRef?, RawSyntaxArenaRef?
+  )
+
+  @inline(__always)
+  private static var fewChildRefsCapacity: Int { 8 }
+
+  /// Calls `body` with the elements of `fewChildRefs`.
+  @inline(__always)
+  private func withFewChildRefs<T>(_ body: (UnsafeMutablePointer<RawSyntaxArenaRef?>) -> T) -> T {
+    return withUnsafeMutablePointer(to: &fewChildRefs) { tuple in
+      // A tuple of elements of one type is laid out like an array of them.
+      tuple.withMemoryRebound(to: RawSyntaxArenaRef?.self, capacity: Self.fewChildRefsCapacity, body)
+    }
+  }
+
+  /// Adds a child that is neither the first nor the second. Returns whether it
+  /// wasn't a child yet.
+  private func insertAfterSecondChild(_ otherRef: RawSyntaxArenaRef) -> Bool {
+    let count = fewChildRefsCount
+    let found = withFewChildRefs { refs -> Bool in
+      for i in 0..<count where refs[i] == otherRef {
+        return true
+      }
+      if count < Self.fewChildRefsCapacity {
+        refs[count] = otherRef
+      }
+      return false
+    }
+    if found {
+      return false
+    }
+    guard count < Self.fewChildRefsCapacity else {
+      return childRefs.insert(otherRef).inserted
+    }
+    fewChildRefsCount = count + 1
+    return true
+  }
+
   /// Calls `body` with each child arena once.
   private func forEachChildRef(_ body: (RawSyntaxArenaRef) -> Void) {
     if let firstChildRef { body(firstChildRef) }
     if let secondChildRef { body(secondChildRef) }
+    let count = fewChildRefsCount
+    if count != 0 {
+      withFewChildRefs { refs in
+        for i in 0..<count { body(refs[i]!) }
+      }
+    }
     // Most arenas have no more children. Iterating the empty set would still
     // retain and release its storage.
     if !childRefs.isEmpty {
