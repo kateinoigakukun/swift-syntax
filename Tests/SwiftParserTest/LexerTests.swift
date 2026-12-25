@@ -878,6 +878,21 @@ class LexerTests: ParserTestCase {
     )
   }
 
+  func testDollarIdentifiers() {
+    assertLexemes(
+      "$ $0 $12 $s4main3fooyyF $1a $aé1 $1é",
+      lexemes: [
+        LexemeSpec(.dollarIdentifier, text: "$", trailing: " ", flags: [.isAtStartOfLine]),
+        LexemeSpec(.dollarIdentifier, text: "$0", trailing: " "),
+        LexemeSpec(.dollarIdentifier, text: "$12", trailing: " "),
+        LexemeSpec(.identifier, text: "$s4main3fooyyF", trailing: " "),
+        LexemeSpec(.identifier, text: "$1a", trailing: " "),
+        LexemeSpec(.identifier, text: "$aé1", trailing: " "),
+        LexemeSpec(.identifier, text: "$1é"),
+      ]
+    )
+  }
+
   func testOperators() {
     assertLexemes(
       """
