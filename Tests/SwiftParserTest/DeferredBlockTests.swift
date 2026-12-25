@@ -13,6 +13,7 @@
 @_spi(RawSyntax) import SwiftParser
 @_spi(RawSyntax) @testable import SwiftSyntax
 import Dispatch
+import Foundation
 import XCTest
 
 /// Tests for `Parser.deferTrailingBlock`. In addition to these, `assertParse`
@@ -89,6 +90,78 @@ final class DeferredBlockTests: ParserTestCase {
     assertNotDeferred("func f() {\n  \(filler)\n  <#}#>\n}")
     assertNotDeferred("func f() {\n  \(filler)\n  a(\"}\n}")
     assertNotDeferred("func f() {\n  \(filler)\n  a('}')\n}")
+  }
+
+  func testGivesUpOnWhatTheLexerMaySeeDifferently() {
+    // The lexer takes all of these for something that ends with a comment that
+    // extends to the end of the source, so the last `}` is trivia.
+    assertNotDeferred("func f() {\n  \(filler)\n>>>> a \"\"\"\n<<<<\n  /* \"\"\"\n}")
+    assertNotDeferred("func f() {\n  \(filler)\n  \u{201C} \" /* \"\n}")
+    assertNotDeferred("func f() {\n  \(filler)\n  \u{201C}\u{201D} \" // \" }")
+    assertNotDeferred("func f() {\n  \(filler)\n  a(\"\\(\"\"\"\n  \"\"\")\")\n}")
+    assertNotDeferred("func f() {\n  \(filler)\n  a(\"\\(b /*\n*/)\")\n}")
+    assertNotDeferred("func f() {\n  \(filler)\n  caf\u{E9}()\n}")
+    assertDeferred("func f() {\n  \(filler)\n  a(\"caf\u{E9}\") // \u{E9}\n  `caf\u{E9}`()\n}")
+    assertDeferred("func f() {\n  \(filler)\n  a >> b > c\n}")
+  }
+
+  /// Compares both ways to parse for source text made of the pieces that the scan
+  /// for the end of a block has to tell apart, in an order that makes no sense.
+  func testRandomSources() {
+    let pieces = [
+      "\"", "\"", "\"\"\"", "\"\"\"\n", "#", "#\"", "\"#", "\\", "\\(", "\\#(", "(", ")", "{", "}", "{ }", "\n", "\n", " ",
+      "/*", "*/", "//", "/", "/ ", "*", "`", "'", "<<<<<<< a\n", ">>>>>>> b\n", "=======\n", ">>>> a\n", "<<<<\n",
+      "====\n", "<#", "#>", "a", "x = 1", "$0", "\u{201C}", "\u{201D}", "\u{E9}", "\r", "\t", "\\\n", "\"\"", "\"a\"",
+      "[", "]", "<", ">", ">>", "func g()", "if x", "#if A\n", "#endif\n", "\u{0}", "\u{B}", "@", ".", ",", ";", "?", "!",
+    ]
+    var state: UInt64 = 0x2545_F491_4F6C_DD1D
+    func random(_ bound: Int) -> Int {
+      // SplitMix64
+      state &+= 0x9E37_79B9_7F4A_7C15
+      var z = state
+      z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+      z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+      return Int((z ^ (z >> 31)) % UInt64(bound))
+    }
+    let count = ProcessInfo.processInfo.environment["SWIFTPARSER_DEFERRED_BLOCK_RANDOM_SOURCES"].flatMap { Int($0) }
+    var deferredCount = 0
+    for _ in 0..<(count ?? 20_000) {
+      var body = ""
+      for _ in 0..<(1 + random(14)) {
+        body += pieces[random(pieces.count)]
+      }
+      let header = ["func f()", "struct S", "init()", "extension E: P"][random(4)]
+      let source = "\(header) {\n  \(filler)\n  \(body)\(random(4) == 0 ? "" : "\n")}"
+      let deferred = parse(source)
+      guard isDeferred(deferred) else {
+        continue
+      }
+      deferredCount += 1
+      let eager = parse(source, deferred: false)
+      // What must hold for a block whose parsing is deferred. Check it before
+      // parsing the block, which stops the process if it doesn't hold.
+      guard eager.description == source, eager.trailingTriviaLength == .zero else {
+        XCTFail("deferred a block that doesn't end with the source: \(source.debugDescription)")
+        return
+      }
+      XCTAssertEqual(deferred.description, source)
+      let eagerTree = eager.debugDescription(includeTrivia: true)
+      let deferredTree = deferred.debugDescription(includeTrivia: true)
+      if eager.raw.layoutView!.children.last! == nil {
+        guard deferredTree == eagerTree else {
+          XCTFail("deferring the parse changed its result: \(source.debugDescription)")
+          return
+        }
+      } else {
+        // The tokens after the block are at the end of the block instead.
+        XCTAssertEqual(
+          deferred.tokens(viewMode: .sourceAccurate).map { "\($0.tokenKind)" },
+          eager.tokens(viewMode: .sourceAccurate).map { "\($0.tokenKind)" },
+          source.debugDescription
+        )
+      }
+    }
+    XCTAssertGreaterThan(deferredCount, (count ?? 20_000) / 200)
   }
 
   func testErrors() {

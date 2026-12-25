@@ -126,7 +126,7 @@ private struct BlockScanner {
       case UInt8(ascii: "\n"), UInt8(ascii: "\r"):
         guard allowsNewlines else { return false }
       case UInt8(ascii: "\""):
-        guard skipString(poundCount: 0, depth: depth) else { return false }
+        guard skipString(poundCount: 0, allowsNewlines: allowsNewlines, depth: depth) else { return false }
       case UInt8(ascii: "#"):
         var poundCount = 1
         while peek() == UInt8(ascii: "#") {
@@ -135,12 +135,14 @@ private struct BlockScanner {
         }
         if peek() == UInt8(ascii: "\"") {
           index &+= 1
-          guard skipString(poundCount: poundCount, depth: depth) else { return false }
+          guard skipString(poundCount: poundCount, allowsNewlines: allowsNewlines, depth: depth) else {
+            return false
+          }
         } else if peek() == UInt8(ascii: "/") {
           return false
         }
       case UInt8(ascii: "/"):
-        guard skipCommentOrOperator() else { return false }
+        guard skipCommentOrOperator(allowsNewlines: allowsNewlines) else { return false }
       case UInt8(ascii: "`"):
         while peek() != UInt8(ascii: "`") {
           guard index < end, peek() != UInt8(ascii: "\n"), peek() != UInt8(ascii: "\r") else { return false }
@@ -152,7 +154,18 @@ private struct BlockScanner {
         guard peek() != UInt8(ascii: "#"), peek() != UInt8(ascii: "<") || peek(1) != UInt8(ascii: "<") else {
           return false
         }
+      case UInt8(ascii: ">"):
+        // The other kind of conflict marker, which starts with `>>>> `.
+        guard peek() != UInt8(ascii: ">") || peek(1) != UInt8(ascii: ">") else {
+          return false
+        }
       case UInt8(ascii: "'"), 0:
+        return false
+      case 0x80...:
+        // Outside of literals and comments, these are a part of a name or an
+        // operator, but also of what the lexer handles in ways that are not worth
+        // following here: curly quotes that make something like a string literal,
+        // and characters that are not allowed and become trivia.
         return false
       default:
         break
@@ -162,7 +175,7 @@ private struct BlockScanner {
   }
 
   /// Skips what a `/` before `index` starts.
-  private mutating func skipCommentOrOperator() -> Bool {
+  private mutating func skipCommentOrOperator(allowsNewlines: Bool) -> Bool {
     switch peek() {
     case UInt8(ascii: "/"):
       while index < end, base[index] != UInt8(ascii: "\n"), base[index] != UInt8(ascii: "\r") {
@@ -175,6 +188,9 @@ private struct BlockScanner {
       while index < end {
         let byte = base[index]
         index &+= 1
+        if !allowsNewlines, byte == UInt8(ascii: "\n") || byte == UInt8(ascii: "\r") {
+          return false
+        }
         if byte == UInt8(ascii: "*"), peek() == UInt8(ascii: "/") {
           index &+= 1
           level &-= 1
@@ -204,9 +220,11 @@ private struct BlockScanner {
   }
 
   /// Skips a string literal whose first quote is before `index`.
-  private mutating func skipString(poundCount: Int, depth: Int) -> Bool {
+  private mutating func skipString(poundCount: Int, allowsNewlines: Bool, depth: Int) -> Bool {
     var isMultiLine = false
     if peek() == UInt8(ascii: "\""), peek(1) == UInt8(ascii: "\"") {
+      // Not inside of an interpolation in a single-line string literal.
+      guard allowsNewlines else { return false }
       index &+= 2
       isMultiLine = true
       // On the same line, a raw string can turn out to be a single-line one.
