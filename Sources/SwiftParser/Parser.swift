@@ -493,6 +493,9 @@ public struct Parser {
     }
   }
 
+  // Kept out of line: a parsing function has one of these for each token it
+  // may have to synthesize, and correct source needs none of them.
+  @inline(never)
   mutating func missingToken(_ kind: RawTokenKind, text: SyntaxText? = nil) -> RawTokenSyntax {
     adjustNestingLevel(for: kind)
     return RawTokenSyntax(missing: kind, text: text, arena: self.arena)
@@ -505,6 +508,10 @@ public struct Parser {
   /// Consumes the current token and advances the lexer to the next token.
   ///
   /// - Returns: The token that was consumed.
+  // Kept out of line: a parsing function consumes tokens in many places, most
+  // of them on paths a given source never takes, and each inlined copy carries
+  // the lexer advance and the creation of the token.
+  @inline(never)
   mutating func consumeAnyToken() -> RawTokenSyntax {
     adjustNestingLevel(for: self.currentToken.rawTokenKind)
     return self.consumeAnyTokenWithoutAdjustingNestingLevel()
